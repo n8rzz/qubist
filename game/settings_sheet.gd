@@ -341,17 +341,7 @@ func _on_dim_input(event: InputEvent) -> void:
 
 
 func _close_button() -> IconButton:
-	var b := IconButton.new("close", "Close settings")
-	b.icon_color = UI.SKY_INK
-	b.custom_minimum_size = Vector2(44, 44)
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for state in ["normal", "hover", "pressed"]:
-		var face := UI.WHITE if state != "pressed" else Palette.CARD_PRESSED
-		var box := UI.box(face, 22)
-		box.shadow_color = UI.CARD_SHADOW
-		box.shadow_size = 1
-		box.shadow_offset = Vector2(0, 3 if state != "pressed" else 1)
-		b.add_theme_stylebox_override(state, box)
+	var b := UI.icon_button("close", "Close settings", 44, 22)
 	b.pressed.connect(close_sheet)
 	return b
 
@@ -402,10 +392,7 @@ func _switch_row(rows: VBoxContainer, key: String, text: String, icon: String) -
 ## A volume slider under `switch_row`, indented to line up with its name.
 ## It dims and stops responding while its switch is off.
 func _volume_row(rows: VBoxContainer, key: String, switch_row: Button, label: String) -> HSlider:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", TILE_SIDE + ROW_GAP)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	rows.add_child(margin)
+	var margin := _indented(rows, 8)
 
 	var slider := HSlider.new()
 	slider.min_value = 0.0
@@ -428,10 +415,7 @@ func _volume_row(rows: VBoxContainer, key: String, switch_row: Button, label: St
 ## The track playing and a skip button, under the music slider and lined up
 ## with it. Like the slider, it dims and the button stops while Music is off.
 func _now_playing_row(rows: VBoxContainer) -> void:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", TILE_SIDE + ROW_GAP)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	rows.add_child(margin)
+	var margin := _indented(rows, 8)
 
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", ROW_GAP)
@@ -479,10 +463,7 @@ func _sync_sliders() -> void:
 
 ## The Season and Time of day pickers, indented under the sky switch.
 func _sky_choices(rows: VBoxContainer) -> VBoxContainer:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", TILE_SIDE + ROW_GAP)
-	margin.add_theme_constant_override("margin_bottom", 12)
-	rows.add_child(margin)
+	var margin := _indented(rows, 12)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	margin.add_child(column)
@@ -575,7 +556,7 @@ static func _knob_texture() -> Texture2D:
 ## chevron or switch goes at the end of the returned button's first child.
 func _row(rows: VBoxContainer, text: String, icon: String) -> Button:
 	if rows.get_child_count() > 0:
-		rows.add_child(_divider())
+		_divider(rows)
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size.y = ROW_HEIGHT
@@ -611,9 +592,17 @@ func _row(rows: VBoxContainer, text: String, icon: String) -> Button:
 	return b
 
 
-func _divider() -> Control:
+## A sub-row added to `rows`, indented to line up with the row names above.
+func _indented(rows: VBoxContainer, bottom_margin := 0) -> MarginContainer:
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", TILE_SIDE + ROW_GAP)
+	margin.add_theme_constant_override("margin_bottom", bottom_margin)
+	rows.add_child(margin)
+	return margin
+
+
+func _divider(rows: VBoxContainer) -> void:
+	var margin := _indented(rows)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.set_meta("divider", true)
 	var line := ColorRect.new()
@@ -621,7 +610,6 @@ func _divider() -> Control:
 	line.custom_minimum_size.y = 1
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(line)
-	return margin
 
 
 ## A divider shows only between two visible rows. Volume sliders sit with
