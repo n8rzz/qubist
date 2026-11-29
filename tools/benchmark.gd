@@ -19,6 +19,7 @@ extends SceneTree
 
 const SkyBackdrop := preload("res://game/sky_backdrop.gd")
 const SkyWeather := preload("res://game/sky_weather.gd")
+const DrawUtil := preload("res://game/draw_util.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const SkyClock := preload("res://core/sky_clock.gd")
 const HomeTowerArt := preload("res://game/home_tower_art.gd")
@@ -43,15 +44,34 @@ var results: Array = []
 var opts := {}
 
 
-## Times its _draw().
+## Times its whole frame (#314): the update in _process, its own _draw (the
+## gradient) and the draws of the parts it repainted. Each frame's time is
+## added at the start of the next.
 class TimedBackdrop:
 	extends SkyBackdrop
 	var times := PackedFloat32Array()
+	## This frame's time so far, or -1 before the first.
+	var _frame := -1.0
+
+	func begin() -> void:
+		times = PackedFloat32Array()
+		_frame = -1.0
+		DrawUtil.Part.timing = true
+		DrawUtil.Part.draw_usec = 0
+
+	func _process(delta: float) -> void:
+		if _frame >= 0.0:
+			times.append(_frame + DrawUtil.Part.draw_usec)
+		DrawUtil.Part.draw_usec = 0
+		var t := Time.get_ticks_usec()
+		super(delta)
+		_frame = Time.get_ticks_usec() - t
 
 	func _draw() -> void:
 		var t := Time.get_ticks_usec()
 		super()
-		times.append(Time.get_ticks_usec() - t)
+		if _frame >= 0.0:
+			_frame += Time.get_ticks_usec() - t
 
 
 class TimedWeather:
@@ -265,11 +285,15 @@ func _screen_box() -> Control:
 ## per node named after its class and `label`.
 func _time_draws(nodes: Array, label: String, hold_fade := false) -> void:
 	for node in nodes:
-		node.times = PackedFloat32Array()
+		if node.has_method("begin"):
+			node.begin()
+		else:
+			node.times = PackedFloat32Array()
 	for i in int(opts.get("frames", 120)):
 		if hold_fade:
 			_hold_fade()
 		await process_frame
+	DrawUtil.Part.timing = false
 	for node in nodes:
 		_add_result("%s draw %s" % [_kind(node), label], node.times)
 
