@@ -67,7 +67,11 @@ Godot's remote debugger also works on the device. Run from the editor with Remot
 
 ## Scenarios
 
-To get comparable numbers, start each one from a cold app with the phone at room temperature, not charging, and at a fixed brightness. Note the phone model, iOS version and battery level.
+To get comparable numbers, start each one from a cold app with the phone at room temperature, not charging, and at a fixed brightness (auto-brightness off) with Low Power Mode off. Note the phone model, iOS version, battery level and commit (`git rev-parse --short HEAD`); the log doesn't record the commit.
+
+**Don't leave the cable in.** A phone plugged into the Mac charges, which spoils the battery drop and changes how warm it gets. Pair once over the cable, then in Xcode › Window › Devices and Simulators select the phone, tick **Connect via network**, unplug, and run from Xcode over Wi-Fi. To record D without Xcode at all, use the phone's own trace (Settings › Developer › Performance Trace) and open it in Instruments afterwards.
+
+**One scenario per launch.** `user://perf.csv` keeps growing across runs and doesn't know the scenario. Each launch gets its own `session` timestamp, so quit the app fully between scenarios and note which session is A, B, C and D. Skip the first 5-second window after a launch, which includes start-up.
 
 | Scenario | Steps | Look at |
 | --- | --- | --- |
@@ -108,8 +112,8 @@ Same Mac, spring day:
 
 ### Device
 
-To fill in from scenarios A–D on a phone.
+To fill in from scenarios A–D on a phone. These are debug builds with the monitor on, so compare them with later device rows, not with a release build. Put the sky's season and time of day under Sky, and the CSV's `session` timestamp under Session.
 
-| Date | Device | iOS | Commit | Scenario | fps | busy ms | render gpu ms | tower gpu ms | Energy impact | Thermal | Battery drop |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| | | | | | | | | | | | |
+| Date | Device | iOS | Commit | Session | Sky | Scenario | fps (cap) | busy avg ms | busy p95 ms | draws | render gpu ms | tower gpu ms | Energy impact | Thermal | Battery drop |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| | | | | | | | | | | | | | | | |
