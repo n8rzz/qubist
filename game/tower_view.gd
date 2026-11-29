@@ -218,13 +218,11 @@ func setup(size: Vector3i) -> void:
 	_behind.material_override = _block_material(SolidShader, BEHIND_COLOR, BEHIND_EDGE_COLOR)
 	_faded.multimesh = _make_multimesh()
 	_faded.material_override = _swept_material()
-	_faded.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ghost_fill.mesh = ImmediateMesh.new()
 	_ghost_fill.material_override = _ghost_fill_material
 	_ghost_lines.mesh = ImmediateMesh.new()
 	_ghost_lines.material_override = _ghost_lines_material
 	for node in [_ghost_fill, _ghost_lines]:
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visible = false
 	_landing.multimesh = _make_multimesh()
 	_landing.material_override = _solid.material_override
@@ -240,44 +238,38 @@ func setup(size: Vector3i) -> void:
 	# Before swept cubes, like the dust, so their stencil is marked in time.
 	fading_material.render_priority = -3
 	_fading.material_override = fading_material
-	_fading.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_chips.multimesh = _make_multimesh(true, 1.0)
-	var chip_material := _material(Color.WHITE)
-	chip_material.vertex_color_use_as_albedo = true
-	chip_material.vertex_color_is_srgb = true
+	var chip_material := _material(Color.WHITE, false, false, true)
 	_chips.material_override = chip_material
 	_dust.multimesh = _make_multimesh(true, CUBE_SIZE, QuadMesh.new())
 	_dust.material_override = _dust_material()
 	# Before swept cubes, whose invisible faces would otherwise cut holes in
 	# the puffs.
 	_dust.material_override.render_priority = -3
-	_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_crumbling.multimesh = _make_multimesh(true)
 	_crumbling.material_override = _block_material(CrumblingShader, BLOCK_COLOR, EDGE_COLOR)
 	_rubble.multimesh = _make_multimesh(true, 1.0)
 	_rubble.material_override = chip_material
 	_crumble_dust.multimesh = _make_multimesh(true, CUBE_SIZE, QuadMesh.new())
 	_crumble_dust.material_override = _dust.material_override
-	_crumble_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sweep.mesh = ImmediateMesh.new()
 	_sweep.material_override = _sweep_material
-	_sweep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sweep.visible = false
 	for node in [
 		_solid,
 		_behind,
-		_faded,
-		_ghost_fill,
-		_ghost_lines,
+		_no_shadows(_faded),
+		_no_shadows(_ghost_fill),
+		_no_shadows(_ghost_lines),
 		_landing,
 		_clearing,
-		_fading,
+		_no_shadows(_fading),
 		_chips,
-		_dust,
+		_no_shadows(_dust),
 		_crumbling,
 		_rubble,
-		_crumble_dust,
-		_sweep
+		_no_shadows(_crumble_dust),
+		_no_shadows(_sweep)
 	]:
 		add_child(node)
 
@@ -1133,10 +1125,8 @@ func _dust_material() -> StandardMaterial3D:
 	puff.fill_to = Vector2(0.5, 0.0)
 	puff.width = 64
 	puff.height = 64
-	var m := _material(Color.WHITE, true, true)
+	var m := _material(Color.WHITE, true, true, true)
 	m.albedo_texture = puff
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
 	return m
 
 
@@ -1172,9 +1162,7 @@ func _ghost_line_material() -> ShaderMaterial:
 ## Unlit and tinted per vertex. Drawn after the ghost's fill and before
 ## swept cubes, so the pane shows whole and swept outlines draw over it.
 func _sweep_plane_material() -> StandardMaterial3D:
-	var m := _material(Color(1, 1, 1, 0), true, true)
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
+	var m := _material(Color(1, 1, 1, 0), true, true, true)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.render_priority = -3
 	return m
@@ -1208,14 +1196,26 @@ func _night_lines_material(day: Color, night: Color) -> StandardMaterial3D:
 	return m
 
 
-func _material(color: Color, transparent := false, unshaded := false) -> StandardMaterial3D:
+## A plain material: alpha-blended, unshaded, or vertex-coloured on request.
+func _material(
+	color: Color, transparent := false, unshaded := false, vertex_colors := false
+) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	if transparent:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if unshaded:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if vertex_colors:
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
 	return m
+
+
+## Keeps `node` out of the sun's shadow map and returns it (#236).
+func _no_shadows(node: GeometryInstance3D) -> GeometryInstance3D:
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
 
 
 func _add_environment() -> void:
@@ -1268,8 +1268,7 @@ func _add_guides() -> void:
 	mesh.surface_end()
 	var guides := MeshInstance3D.new()
 	guides.mesh = mesh
-	guides.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(guides)
+	add_child(_no_shadows(guides))
 
 
 ## Grid ticks (#56): minor and major marks as two line surfaces, hidden
@@ -1289,6 +1288,5 @@ func _add_ticks() -> void:
 			mesh.surface_add_vertex(p)
 		mesh.surface_end()
 	_ticks.mesh = mesh
-	_ticks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ticks.visible = false
-	add_child(_ticks)
+	add_child(_no_shadows(_ticks))
