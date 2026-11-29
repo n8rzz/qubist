@@ -2,12 +2,13 @@
 
 The phone gets warm after 5–10 minutes of play (#34). This page covers how to measure what the game costs, so each fix in #313–#320 can be checked against a baseline (#321).
 
-There are three tools, from quickest to most realistic:
+There are four tools, from quickest to most realistic:
 
 | Tool | What it measures | Where |
 | --- | --- | --- |
 | `tools/benchmark.gd` | CPU time of the per-frame work: sky, weather and Home art drawing, the island, the SkyView helpers, the drag snap search, and the game screen's `_process` | Headless, on a desktop |
 | Perf monitor (`game/perf_monitor.gd`) | Frame rate, frame, process and busy times, draw calls, and the CPU and GPU render time of the screen and the tower, for each screen | Debug builds, on the device |
+| Benchmark scene (`game/bench_run.gd`) | The perf monitor's numbers for a fixed, scripted worst case, the same on every run, plus a leak check, written to one JSON file per run | Debug builds, on the device or a desktop |
 | Xcode Instruments | Energy, thermal state, GPU and CPU time across the whole app | On the device |
 
 ## 1. CPU benchmark (desktop)
@@ -52,7 +53,62 @@ The CSV has every average plus the p95 and max for frame, process and busy time.
 
 Measuring render time costs a little itself, so compare monitor numbers with other monitor numbers, not with a release build.
 
-## 3. Xcode Instruments (on the device)
+## 3. Benchmark scene (debug builds)
+
+Scenarios A–D depend on what happens to be on screen: the sky, how full the tower is, and whether a clear or crumble happens. The benchmark scene (#326) puts the heaviest things on screen the same way every time, with a fixed seed. That gives a worst-case number you can compare from run to run and from phone to phone.
+
+Start it in either of these ways:
+
+- **Settings › Debug › Run benchmark.** The Debug card only exists in debug builds.
+- **`--benchmark` on the command line.** In Xcode, add it under Product › Scheme › Edit Scheme… › Run › Arguments Passed On Launch. On a desktop, run `godot --path . -- --benchmark`.
+
+| Option | Meaning |
+| --- | --- |
+| `--runs=N` | Measured runs (default 1). The report gives the median of each phase. |
+| `--bench-seconds=S` | Seconds per run (default 60) |
+| `--commit=SHA` | The commit, for the report. A desktop run from the project folder reads it from git; on a phone, pass it. |
+| `--bench-quit` | Quit when done |
+
+It takes over the game screen, runs its phases at the active frame cap, and then goes back to where you started it. Your saved game, stats, streak, onboarding and analytics are left alone. A **Stop** button ends it early, and the report marks the run as stopped.
+
+Before the first run, a short warm-up pass goes through every phase without measuring, so shaders compile and caches fill. Then each run plays these phases. Every phase after `sky` keeps the winter night with Santa, the heaviest backdrop.
+
+| Phase | Share | What's on screen |
+| --- | ---: | --- |
+| `sky` | 20% | Winter night with Santa and snow. It crossfades to a fall sunrise (leaves) and back, which covers the sky, weather and island crossfades. The tower is empty. |
+| `tower_full` | 15% | A nearly full tower (356 of 432 cubes, no full line). It turns four quarter turns and is sliced for the second half. |
+| `clear` | 20% | One move that clears 9 lines (a 4-long bar on the floor), repeated as soon as the last clear has played |
+| `drag` | 25% | An L, S and T piece, each dragged in turn over a mid-game tower (25 seeded random moves) along a fixed loop, with the tower sliced. The snap search runs every frame, and the ghost and faded cubes show. |
+| `crumble` | 20% | The loss crumble of the nearly full tower, repeated |
+
+While it runs, the perf monitor files frames under `bench_<phase>` (`bench_warmup` for the warm-up), so they show up in the `[perf]` lines and `user://perf.csv` like any other screen. At the end it prints a table to the console:
+
+```
+[bench] phase          fps    busy avg/p95 process avg/p95  rgpu ms  tgpu ms  draws  leaks
+[bench] sky           ...
+```
+
+It also writes `user://bench/<start time>.json`. You get the file the same way as `perf.csv`. The file holds:
+
+- `meta`: the device, OS and version, CPU, Godot version, renderer, commit, seed, run length, and the settings that change the numbers (Reduce Motion, frame caps, MSAA, 3D scale, screen size).
+- `phases`: for each phase, the median `summary` (the same fields as a `perf.csv` row), each run's summary, and a snapshot at the start and end of each run with nodes, objects, orphan nodes, static, texture, video and buffer memory, and any `qubist/*` custom monitors (#327).
+- `leaks`: each phase ends the way it started, so any growth past a small allowance is listed here and printed as a warning. Nodes and orphan nodes must come back exactly. Objects may grow by up to 64 and memory by up to 1 MiB.
+
+Frame, process and busy times come from the perf monitor's per-frame samples, not `Performance.TIME_*`, which only update about once a second. Physics time is left out, since Qubist doesn't use physics.
+
+To compare two runs, for example `main` against your branch on the same phone:
+
+```sh
+godot --headless --path . --script res://tools/bench_compare.gd -- a.json b.json
+```
+
+It prints each phase's fps, frame p95, process, busy, render and tower GPU, draws, primitives and memory in both files, with the change. Anything more than 10% worse is marked `WORSE`. `--threshold=0.05` changes the cut-off, and `--strict` exits with code 1 if anything is worse. Check the two header lines first: only compare runs from the same device with the same settings.
+
+CI runs every phase headless on short timings (`tests/smoke_bench.gd`). This only checks that the scene still loads, finishes and gives the game back. It doesn't check timings, since CI machines vary too much and headless has no GPU.
+
+Godot can't read the thermal state or battery level, which matter most for #34. Those need a small iOS plugin (`ProcessInfo.thermalState`, `UIDevice.batteryLevel`). Until then, read them from Instruments (section 4).
+
+## 4. Xcode Instruments (on the device)
 
 Build and run from Xcode as in [ios-device-build.md](ios-device-build.md), then use Product › Profile, or attach Instruments to the running app:
 

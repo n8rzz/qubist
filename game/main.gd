@@ -33,6 +33,8 @@ const Analytics := preload("res://core/analytics.gd")
 const ErrorReporter := preload("res://game/error_reporter.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
 const PerfMonitor := preload("res://game/perf_monitor.gd")
+## Loaded only in debug builds, so release builds never reach it (#326).
+const BENCH_RUN_PATH := "res://game/bench_run.gd"
 
 # Layout, in points (one point is one pixel of the 390×844 base viewport).
 const GAP := 8
@@ -80,6 +82,8 @@ var game_save_path := "user://game.json"
 ## builds and the headless tests never run it.
 var perf_enabled := OS.is_debug_build() and DisplayServer.get_name() != "headless"
 var perf_monitor: PerfMonitor
+## The benchmark (game/bench_run.gd, #326) while one is running.
+var bench: Node
 ## The "+points" pop, the combo/streak banner and the header count-up.
 var score_feedback := ScoreFeedback.new(self)
 ## The score the header shows; trails game.score while the counter ticks up.
@@ -166,6 +170,12 @@ func _ready() -> void:
 	if not resume_game():
 		new_game()
 	show_home()
+	if OS.is_debug_build():
+		var args := OS.get_cmdline_args()
+		args.append_array(OS.get_cmdline_user_args())
+		if "--benchmark" in args:
+			var options: Dictionary = load(BENCH_RUN_PATH).options_from(args)
+			start_benchmark.call_deferred(options)
 
 
 func _notification(what: int) -> void:
@@ -185,7 +195,7 @@ func _notification(what: int) -> void:
 ## Sends game_quit if a game is in progress (not the tutorial's), once per
 ## game.
 func _send_quit(reason: String) -> void:
-	if tutorial.is_active() or not can_continue() or _quit_sent_game == game:
+	if tutorial.is_active() or bench_running() or not can_continue() or _quit_sent_game == game:
 		return
 	_quit_sent_game = game
 	analytics.game_quit(game, reason)
@@ -227,7 +237,7 @@ func resume_game() -> bool:
 ## Nothing is written during the tutorial: the player's game was saved as it
 ## started and is put back after.
 func save_game() -> void:
-	if game == null or tutorial.is_active():
+	if game == null or tutorial.is_active() or bench_running():
 		return
 	if _recorded_game == game:
 		SaveFile.remove(game_save_path)
@@ -279,7 +289,7 @@ func _process(delta: float) -> void:
 ## snow and night (#253) to the game. The score's colours follow the sky through SkyView.ink()
 ## and muted() (#204).
 func update_sky(delta: float) -> void:
-	SkyView.follow_clock(delta, drag.is_dragging())
+	SkyView.follow_clock(delta, drag.is_dragging() or bench_running())
 	viewport_box.modulate = SkyView.tint()
 	var snow := SkyView.snow_amount()
 	if not is_equal_approx(tower.snow_amount(), snow):
@@ -305,6 +315,9 @@ func _update_axis_labels(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# The benchmark drives the drag and the view itself.
+	if bench_running():
+		return
 	if drag.is_dragging():
 		if event is InputEventMouseMotion:
 			drag.update(event.position)
@@ -563,7 +576,7 @@ func _open_game_over_card() -> void:
 
 ## Adds the finished game to the lifetime stats and saves them, once per game.
 func _record_finished_game() -> void:
-	if _recorded_game == game or not game.is_over:
+	if _recorded_game == game or not game.is_over or bench_running():
 		return
 	_recorded_game = game
 	stats.record_game(game)
@@ -583,7 +596,12 @@ func menu_open() -> bool:
 
 
 ## What is on screen, for the perf monitor's log (#321).
+## The benchmark's phase while it runs (#326).
 func perf_scene() -> String:
+	return bench.scene_name() if bench_running() else _screen_name()
+
+
+func _screen_name() -> String:
 	if home != null and home.visible:
 		return "home"
 	if stats_screen != null and stats_screen.visible:
@@ -678,7 +696,13 @@ func onboarding_done() -> void:
 ## had it yet. Not during the tutorial, which teaches the same controls, nor
 ## with Settings › Tips off (#164); a hint skipped that way stays unseen.
 func show_hint(key: String) -> void:
-	if not settings.tips or tutorial.is_active() or menu_open() or not onboarding.see(key):
+	if (
+		not settings.tips
+		or tutorial.is_active()
+		or bench_running()
+		or menu_open()
+		or not onboarding.see(key)
+	):
 		return
 	_save_onboarding()
 	hint_toast.show_hint(key, viewport_box.get_global_rect(), HINT_TOP)
@@ -687,6 +711,21 @@ func show_hint(key: String) -> void:
 func _on_tutorial_finished(completed: bool) -> void:
 	if completed and not menu_open():
 		hint_toast.show_hint("tutorial_done", viewport_box.get_global_rect(), HINT_TOP)
+
+
+## Starts the benchmark (#326) with `options` (BenchRun.options_from()), in
+## debug builds only, unless one is running or the tutorial is. Returns it,
+## or null.
+func start_benchmark(options := {}) -> Node:
+	if not OS.is_debug_build() or bench_running() or tutorial.is_active():
+		return null
+	bench = load(BENCH_RUN_PATH).new(self, options)
+	add_child(bench)
+	return bench
+
+
+func bench_running() -> bool:
+	return bench != null and is_instance_valid(bench) and bench.is_running()
 
 
 func show_settings() -> void:
@@ -841,6 +880,7 @@ func _build_ui() -> void:
 	audio.track_changed.connect(settings_sheet.set_now_playing)
 	settings_sheet.set_now_playing(audio.track_title(), audio.track_artist())
 	settings_sheet.tutorial_pressed.connect(_on_replay_tutorial)
+	settings_sheet.benchmark_pressed.connect(func(): start_benchmark())
 	settings_sheet.show_settings(settings)
 	add_child(settings_sheet)
 	stats_screen = StatsScreen.new()
