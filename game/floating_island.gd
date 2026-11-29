@@ -15,6 +15,10 @@ extends Node3D
 ## sways at the grass's left corner. The tree turns see-through while the
 ## camera looks past it at the tower, so it never hides cubes.
 ##
+## The tops mesh is built once (#317): grass, water and floor are a surface
+## each, with the season's colour in that surface's material, so a crossfade
+## only changes three material colours a frame instead of rebuilding it.
+##
 ## The sway and the glint only move while `ambient_motion` is on (#313):
 ## TowerView turns it off while the game is idle, so the island holds still
 ## and the tower's SubViewport has nothing to redraw.
@@ -65,6 +69,9 @@ const TREE_UNITS := 20.0
 ## How see-through the tree gets when it stands between the camera and
 ## the tower.
 const TREE_HIDDEN_ALPHA := 0.25
+## The tops' surfaces, outermost first, each the island_art.gd colour its
+## material wears.
+const TOP_COLORS := [IslandArt.GRASS, IslandArt.WATER, IslandArt.FLOOR]
 
 var grid_size := Vector3i(6, 6, 12)
 ## The sway and the glint move only while this is on. Off, they hold their
@@ -72,6 +79,8 @@ var grid_size := Vector3i(6, 6, 12)
 var ambient_motion := true
 
 var _tops: MeshInstance3D
+## One material per surface of the tops mesh, in TOP_COLORS order.
+var _top_materials: Array[StandardMaterial3D] = []
 var _ripples: MeshInstance3D
 var _ripple_material: StandardMaterial3D
 ## [material, left colour, right colour] for the grass, brick and earth.
@@ -133,8 +142,8 @@ func ripple_alpha() -> float:
 ## Recolours everything for the current season.
 func paint() -> void:
 	_painted_version = SkyView.version
-	_tops.mesh = _tops_mesh()
-	PerfCounters.bump(PerfCounters.ISLAND_MESH_REBUILDS)
+	for i in TOP_COLORS.size():
+		_top_materials[i].albedo_color = tinted_top(SkyView.island_color(TOP_COLORS[i]))
 	_ripple_material.albedo_color = Color(
 		SkyView.island_color(IslandArt.RIPPLE) * TOP_TINT, _ripple_material.albedo_color.a
 	)
@@ -169,12 +178,14 @@ static func rim_bottom() -> float:
 ## the water in a mesh of their own so they can glint.
 func _add_tops() -> void:
 	_tops = MeshInstance3D.new()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.albedo_color = TOP_TINT
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_tops.material_override = m
+	_tops.mesh = _tops_mesh()
+	PerfCounters.bump(PerfCounters.ISLAND_MESH_REBUILDS)
+	for i in TOP_COLORS.size():
+		var m := StandardMaterial3D.new()
+		m.albedo_color = tinted_top(TOP_COLORS[i])
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_top_materials.append(m)
+		_tops.set_surface_override_material(i, m)
 	_tops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_tops)
 
@@ -206,16 +217,44 @@ func _add_tops() -> void:
 	add_child(_ripples)
 
 
-func _tops_mesh() -> Mesh:
+## Grass, water and floor as a surface each, in TOP_COLORS order. Their
+## colours are in _top_materials, so this only changes with the grid.
+func _tops_mesh() -> ArrayMesh:
 	var hx := grid_size.x * 0.5
 	var hz := grid_size.y * 0.5
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_normal(Vector3.UP)
-	_rect(st, hx + GRASS_MARGIN, hz + GRASS_MARGIN, GRASS_Y, SkyView.island_color(IslandArt.GRASS))
-	_rect(st, hx + WATER_MARGIN, hz + WATER_MARGIN, WATER_Y, SkyView.island_color(IslandArt.WATER))
-	_rect(st, hx, hz, FLOOR_Y, SkyView.island_color(IslandArt.FLOOR))
-	return st.commit()
+	var mesh := ArrayMesh.new()
+	var rects := [
+		[hx + GRASS_MARGIN, hz + GRASS_MARGIN, GRASS_Y],
+		[hx + WATER_MARGIN, hz + WATER_MARGIN, WATER_Y],
+		[hx, hz, FLOOR_Y],
+	]
+	for r in rects:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.UP)
+		_rect(st, r[0], r[1], r[2], null)
+		st.commit(mesh)
+	return mesh
+
+
+## A top's albedo: `color` darkened by TOP_TINT. The shader multiplies in
+## linear space, so this does too, and lights the same as the season's
+## colour in the vertices under a TOP_TINT albedo did before #317.
+static func tinted_top(color: Color) -> Color:
+	var lit := color.srgb_to_linear() * TOP_TINT.srgb_to_linear()
+	return Color(lit.linear_to_srgb(), 1.0)
+
+
+## Each tops surface's albedo, in TOP_COLORS order.
+func top_colors() -> Array[Color]:
+	var out: Array[Color] = []
+	for m in _top_materials:
+		out.append(m.albedo_color)
+	return out
+
+
+func tops_mesh() -> Mesh:
+	return _tops.mesh
 
 
 ## Grass edge, brick rim and earth underside.
@@ -413,7 +452,7 @@ func _fade_tree() -> void:
 			)
 
 
-func _rect(st: SurfaceTool, hx: float, hz: float, y: float, color: Color) -> void:
+func _rect(st: SurfaceTool, hx: float, hz: float, y: float, color: Variant) -> void:
 	_quad(
 		st,
 		[Vector3(-hx, 0, -hz), Vector3(hx, 0, -hz), Vector3(hx, 0, hz), Vector3(-hx, 0, hz)],
@@ -422,8 +461,10 @@ func _rect(st: SurfaceTool, hx: float, hz: float, y: float, color: Color) -> voi
 	)
 
 
-func _quad(st: SurfaceTool, corners: Array, y: float, color: Color) -> void:
-	st.set_color(color)
+## `color` null leaves the vertices without one.
+func _quad(st: SurfaceTool, corners: Array, y: float, color: Variant) -> void:
+	if color != null:
+		st.set_color(color)
 	for k in [0, 1, 2, 0, 2, 3]:
 		var p: Vector3 = corners[k]
 		st.add_vertex(Vector3(p.x, y, p.z))
