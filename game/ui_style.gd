@@ -197,33 +197,39 @@ static func segment_track(row: HBoxContainer, radius: int) -> PanelContainer:
 	return track
 
 
-## Slider track: a rounded bar 10 px thick.
-static func slider_track(color: Color) -> StyleBoxFlat:
-	var b := box(color, 5)
-	b.content_margin_top = 5
-	b.content_margin_bottom = 5
-	return b
+## Styles a `slider` as the designs draw one: a rounded `rail` `track_height`
+## points thick, filled in `fill` up to a round white knob `knob_diameter`
+## points across. The knob stays put while the slider is disabled, as the
+## Settings volume sliders are while their switch is off.
+static func style_slider(
+	slider: Slider, fill: Color, rail: Color, knob_diameter: int, track_height: int = 10
+) -> void:
+	var half := track_height / 2
+	var filled := box(fill, half, Vector2(0, half))
+	slider.add_theme_stylebox_override("slider", box(rail, half, Vector2(0, half)))
+	slider.add_theme_stylebox_override("grabber_area", filled)
+	slider.add_theme_stylebox_override("grabber_area_highlight", filled)
+	var knob := _knob_texture(knob_diameter)
+	for icon in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		slider.add_theme_icon_override(icon, knob)
 
 
-## A round slider knob like the Settings switch's: plain white with a soft
-## shadow 2 px below it, drawn in code so it needs no image assets. The
-## texture is 3 px taller than `diameter` to fit the shadow.
-static func knob_texture(diameter: int) -> ImageTexture:
-	var img := Image.create(diameter, diameter + 3, false, Image.FORMAT_RGBA8)
-	var r := diameter * 0.5
-	var knob := Vector2(r, r)
-	var shadow := knob + Vector2(0, 2)
-	for y in range(diameter + 3):
-		for x in range(diameter):
-			var p := Vector2(x + 0.5, y + 0.5)
-			var a_knob := clampf(r - 0.5 - p.distance_to(knob), 0.0, 1.0)
-			var a_shadow := clampf(r - p.distance_to(shadow), 0.0, 1.0) * 0.12
-			var out_a := a_knob + a_shadow * (1.0 - a_knob)
-			if out_a <= 0.0:
-				continue
-			var c := WHITE * a_knob + Color.BLACK * a_shadow * (1.0 - a_knob)
-			img.set_pixel(x, y, Color(c.r / out_a, c.g / out_a, c.b / out_a, out_a))
-	return ImageTexture.create_from_image(img)
+## A round white knob `diameter` points across with a soft grey rim, like the
+## Settings switch's, as a radial gradient so it needs no image assets.
+static func _knob_texture(diameter: int) -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.78, 0.86, 0.96, 1.0])
+	gradient.colors = PackedColorArray(
+		[WHITE, WHITE, Color(0.79, 0.84, 0.86), Color(0.79, 0.84, 0.86, 0.5), Color(1, 1, 1, 0)]
+	)
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = diameter
+	texture.height = diameter
+	return texture
 
 
 static func spacer() -> Control:

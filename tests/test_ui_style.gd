@@ -10,6 +10,30 @@ func test_icon_button_is_not_stretched_by_a_taller_row() -> void:
 	b.free()
 
 
+func test_style_slider_sizes_the_rail_and_the_knob() -> void:
+	var s := HSlider.new()
+	UI.style_slider(s, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
+	var rail := s.get_theme_stylebox("slider") as StyleBoxFlat
+	check_eq(rail.bg_color, UI.SLIDER_RAIL)
+	check_eq(rail.content_margin_top + rail.content_margin_bottom, 10.0, "10 points thick")
+	var filled := s.get_theme_stylebox("grabber_area") as StyleBoxFlat
+	check_eq(filled.bg_color, UI.SKY_ACCENT)
+	check_eq(s.get_theme_stylebox("grabber_area_highlight"), filled, "one box for both")
+	check_eq(s.get_theme_icon("grabber").get_size(), Vector2(26, 26))
+	s.free()
+
+
+func test_style_slider_takes_a_thinner_rail_and_keeps_the_knob_while_disabled() -> void:
+	var s := HSlider.new()
+	UI.style_slider(s, UI.SKY_ACCENT, UI.SWITCH_OFF, 24, 6)
+	var rail := s.get_theme_stylebox("slider") as StyleBoxFlat
+	check_eq(rail.content_margin_top + rail.content_margin_bottom, 6.0, "6 points thick")
+	check_eq(s.get_theme_icon("grabber").get_size(), Vector2(24, 24))
+	check_eq(s.get_theme_icon("grabber_disabled"), s.get_theme_icon("grabber"))
+	check_eq(s.get_theme_icon("grabber_highlight"), s.get_theme_icon("grabber"))
+	s.free()
+
+
 func test_format_number_leaves_small_numbers_alone() -> void:
 	check_eq(UI.format_number(0), "0")
 	check_eq(UI.format_number(7), "7")
