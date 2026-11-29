@@ -28,6 +28,7 @@ extends Control
 
 const Palette := preload("res://game/palette.gd")
 const SkyView := preload("res://game/sky_view.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 const DrawUtil := preload("res://game/draw_util.gd")
 
 ## Clouds as [opacity, [center, radii]...], laid out on a 390-point-wide
@@ -133,6 +134,7 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
+	PerfCounters.bump(PerfCounters.SKY_SHAPE_REBUILDS)
 	var w := size.x
 	var stops := SkyView.gradient_stops()
 	for i in range(1, stops.size()):

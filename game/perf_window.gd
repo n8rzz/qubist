@@ -7,7 +7,9 @@ extends RefCounted
 ## frame_ms from one frame to the next (the frame cap included), process_ms
 ## the nodes' _process work, busy_ms everything the CPU does for the frame
 ## (process, drawing and handing the frame to the GPU), and the viewports'
-## CPU and GPU render times.
+## CPU and GPU render times. Then the engine's object counts and render
+## memory in MiB, which climb when something leaks, and the main qubist/*
+## custom monitors (#327).
 const FIELDS: Array[String] = [
 	"frame_ms",
 	"process_ms",
@@ -20,6 +22,15 @@ const FIELDS: Array[String] = [
 	"tower_gpu_ms",
 	"target_fps",
 	"memory_mb",
+	"nodes",
+	"objects",
+	"orphan_nodes",
+	"texture_mb",
+	"video_mb",
+	"buffer_mb",
+	"solid_cubes",
+	"snap_origins",
+	"tower_renders_per_sec",
 ]
 ## Fields that also get a p95 and a max.
 const SPREAD_FIELDS: Array[String] = ["frame_ms", "process_ms", "busy_ms"]
@@ -98,6 +109,8 @@ static func describe(s: Dictionary) -> String:
 		(
 			"%s %.1fs %.0ffps (cap %.0f) frame %.1f/%.1f/%.1fms process %.2f/%.2fms"
 			+ " busy %.2f/%.2fms draws %.0f prims %.0f render cpu %.2f gpu %.2fms tower cpu %.2f gpu %.2fms"
+			+ " renders %.0f/s cubes %.0f snaps %.0f"
+			+ " nodes %.0f objects %.0f orphans %.0f mem tex %.1f video %.1f buf %.1fMiB"
 		)
 		% [
 			s.scene,
@@ -117,6 +130,15 @@ static func describe(s: Dictionary) -> String:
 			s.root_gpu_ms,
 			s.tower_cpu_ms,
 			s.tower_gpu_ms,
+			s.tower_renders_per_sec,
+			s.solid_cubes,
+			s.snap_origins,
+			s.nodes,
+			s.objects,
+			s.orphan_nodes,
+			s.texture_mb,
+			s.video_mb,
+			s.buffer_mb,
 		]
 	)
 

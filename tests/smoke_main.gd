@@ -433,6 +433,8 @@ func _check_home() -> void:
 		failures.append("Home's island did not play its tower loop with no game to resume")
 	if main.perf_monitor != null:
 		failures.append("the perf monitor (#321) ran headless")
+	if main.custom_monitors != null or Performance.has_custom_monitor("qubist/tower/solid_cubes"):
+		failures.append("the custom monitors (#327) were registered headless")
 	if main.perf_scene() != "home":
 		failures.append("perf_scene() on Home was %s" % main.perf_scene())
 	main.home.new_game_button.pressed.emit()

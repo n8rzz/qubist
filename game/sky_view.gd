@@ -12,6 +12,7 @@ extends RefCounted
 const Palette := preload("res://game/palette.gd")
 const SkyClock := preload("res://core/sky_clock.gd")
 const UI := preload("res://game/ui_style.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 
 ## How long a change of season or time of day takes to fade in.
 const CROSSFADE_SECONDS := 3.0
@@ -338,6 +339,7 @@ static func text_color(day: Color, night: Color) -> Color:
 ## by day and at sunrise, `night` at sunset and night.
 static func color_text(control: Control, day: Color, night: Color) -> void:
 	var color := text_color(day, night)
+	PerfCounters.bump(PerfCounters.LABEL_UPDATES)
 	if control is Button:
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			control.add_theme_color_override(state, color)

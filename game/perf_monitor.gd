@@ -2,11 +2,13 @@ extends Node
 ## Measures how hard the game works the device (#321), in debug builds only.
 ##
 ## Every frame it samples the frame time, the process and busy time, draw
-## calls and primitives, and the CPU and GPU render time of the root and the
-## tower viewports. It files each sample under the screen `scene_name`
-## returns (home, game_idle, drag…). Every WINDOW_SECONDS it sums up each
-## screen it saw, prints one "[perf]" line per screen (Xcode's console shows
-## them) and appends a row to LOG_PATH.
+## calls and primitives, the CPU and GPU render time of the root and the
+## tower viewports, node and object counts, render memory, and the main
+## qubist/* custom monitors (game/custom_monitors.gd, #327). It files each
+## sample under the screen `scene_name` returns (home, game_idle, drag…).
+## Every WINDOW_SECONDS it sums up each screen it saw, prints one "[perf]"
+## line per screen (Xcode's console shows them) and appends a row to
+## LOG_PATH.
 ##
 ## F3, or a three-finger tap, shows or hides a small overlay with the latest
 ## numbers. See docs/performance.md for how to use the log.
@@ -20,6 +22,13 @@ const WINDOW_SECONDS := 5.0
 const LOG_PATH := "user://perf.csv"
 const OVERLAY_FONT_SIZE := 10
 const OVERLAY_COLOR := Color(0, 0, 0, 0.6)
+const MIB := 1048576.0
+## Sample field to the custom monitor it reads. 0 while it isn't registered.
+const CUSTOM_FIELDS := {
+	"solid_cubes": "qubist/tower/solid_cubes",
+	"snap_origins": "qubist/drag/snap_origins",
+	"tower_renders_per_sec": "qubist/tower/renders_per_sec",
+}
 
 ## Returns the current screen's name as a String.
 var scene_name: Callable
@@ -110,8 +119,17 @@ func sample(delta: float) -> Dictionary:
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"primitives": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 		"target_fps": Engine.max_fps,
-		"memory_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		"memory_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / MIB,
+		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		"objects": Performance.get_monitor(Performance.OBJECT_COUNT),
+		"orphan_nodes": Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+		"texture_mb": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / MIB,
+		"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / MIB,
+		"buffer_mb": Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / MIB,
 	}
+	for field in CUSTOM_FIELDS:
+		var id: String = CUSTOM_FIELDS[field]
+		out[field] = Performance.get_custom_monitor(id) if Performance.has_custom_monitor(id) else 0
 	var root := get_viewport().get_viewport_rid()
 	out["root_cpu_ms"] = RenderingServer.viewport_get_measured_render_time_cpu(root)
 	out["root_gpu_ms"] = RenderingServer.viewport_get_measured_render_time_gpu(root)

@@ -9,6 +9,7 @@ extends RefCounted
 const Palette := preload("res://game/palette.gd")
 const ViewMath := preload("res://game/view_math.gd")
 const UI := preload("res://game/ui_style.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 
 const SCORE_POP_COLOR := Color.WHITE
 const SCORE_POP_OUTLINE := Palette.SCORE_POP_OUTLINE
@@ -69,6 +70,7 @@ func snap() -> void:
 func refresh_best() -> void:
 	host.best_row.visible = host.stats.has_best()
 	host.best_label.text = "BEST %s" % UI.format_number(maxi(host.stats.best_score, shown_score))
+	PerfCounters.bump(PerfCounters.LABEL_UPDATES)
 
 
 ## The running count-up, or null. Tests step it by hand.
@@ -79,6 +81,7 @@ func tween() -> Tween:
 func _set_shown(value: int) -> void:
 	shown_score = value
 	host.score_label.text = UI.format_number(value)
+	PerfCounters.bump(PerfCounters.LABEL_UPDATES)
 	refresh_best()
 
 

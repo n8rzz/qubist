@@ -15,6 +15,7 @@ extends Control
 const Palette := preload("res://game/palette.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const DrawUtil := preload("res://game/draw_util.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 
 ## Particles fall through this share of the height, and fade out over the
 ## last FADE_SHARE of it.
@@ -57,6 +58,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	PerfCounters.bump(PerfCounters.SKY_SHAPE_REBUILDS)
 	var k := Vector2(size.x / 390.0, size.y / 844.0)
 	var seconds := SkyView.seconds()
 	for layer in SkyView.layers():
@@ -89,11 +91,13 @@ func _draw_falling(kind: String, night: bool, k: Vector2, seconds: float, alpha:
 	var spec: Array = FALLING[kind]
 	var salt := 17 * (FALLING.keys().find(kind) + 1)
 	var bottom := size.y * FALL_SHARE
+	var drawn := 0
 	for i in int(spec[0]):
 		var at: Array = falling_at(kind, i, seconds)
 		var pos := Vector2(at[0].x * k.x, at[0].y * k.y)
 		if pos.y > bottom:
 			continue
+		drawn += 1
 		var fade := clampf((bottom - pos.y) / (size.y * FADE_SHARE), 0.0, 1.0) * alpha
 		var pick := DrawUtil.rand(i + salt, 6)
 		match kind:
@@ -112,6 +116,7 @@ func _draw_falling(kind: String, night: bool, k: Vector2, seconds: float, alpha:
 			"seed":
 				draw_circle(pos, 3.5, Color(1, 1, 1, 0.25 * fade), true, -1.0, true)
 				draw_circle(pos, 2.0, Color(SEED, SEED.a * fade), true, -1.0, true)
+	PerfCounters.add_this_frame(PerfCounters.SKY_FALLING, drawn)
 
 
 ## A petal (round, `point` 0) or leaf (pointed at both ends, `point` 1).
