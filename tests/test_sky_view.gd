@@ -518,3 +518,141 @@ func test_christmas_follows_settings() -> void:
 	SkyView.follow(settings, true)
 	check(not SkyView.christmas, "and takes him out")
 	_reset()
+
+
+## The cached helpers (#318) give exactly what working them out afresh
+## gives, for every pair of views, settled and part way through a fade.
+func test_cached_helpers_match_uncached() -> void:
+	var views: Array = []
+	for season in SkyClock.SEASONS:
+		for time in SkyClock.TIMES:
+			views.append([season, time])
+	var island := [IslandArt.GRASS, IslandArt.WATER, IslandArt.BUSH, IslandArt.BRICK_LEFT]
+	var samples := Array(SkyView.gradient_stops()) + [0.37, -0.2, 1.4]
+	for from in views:
+		for to in views:
+			SkyView.show(from[0], from[1], true)
+			SkyView.show(to[0], to[1])
+			for progress in [0.25, 0.5, 0.8, 1.0]:
+				var label := "%s %s -> %s %s at %.2f" % (from + to + [progress])
+				_hold_progress(progress)
+				_check_matches_uncached(label, island, samples)
+	_reset()
+
+
+func _hold_progress(progress: float) -> void:
+	SkyView._changed_msec = (
+		Time.get_ticks_msec() - int(SkyView.CROSSFADE_SECONDS * 1000.0 * progress)
+	)
+
+
+func _check_matches_uncached(label: String, island: Array, samples: Array) -> void:
+	var layers := SkyView.layers()
+	var ref := _uncached_layers()
+	check_eq(layers.size(), ref.size(), "%s: layer count" % label)
+	for i in mini(layers.size(), ref.size()):
+		check_eq([layers[i].season, layers[i].time, layers[i].weight], ref[i], "%s: layer" % label)
+		var features := SkyView.features(layers[i].season, layers[i].time)
+		var want: Array = SkyView.FEATURES["%s %s" % [ref[i][0], ref[i][1]]]
+		check_eq(Array(features), want, "%s: features" % label)
+	check_eq(
+		SkyView.night_amount(),
+		_uncached_mix(func(_s, t): return 1.0 if t == "night" else 0.0, 0.0),
+		"%s: night" % label
+	)
+	check_eq(
+		SkyView.light_text_amount(),
+		_uncached_mix(func(_s, t): return SkyView.LIGHT_TEXT[t], 0.0),
+		"%s: light text" % label
+	)
+	check_eq(
+		SkyView.snow_amount(),
+		_uncached_mix(func(s, _t): return 1.0 if s == "winter" else 0.0, 0.0),
+		"%s: snow" % label
+	)
+	check_eq(
+		SkyView.tint(),
+		_uncached_mix(func(_s, t): return SkyView.TINTS[t], UI.CLEAR),
+		"%s: tint" % label
+	)
+	check_eq(
+		SkyView.cloud_color(),
+		_uncached_mix(func(_s, t): return SkyView.CLOUD_COLORS[t], UI.CLEAR),
+		"%s: cloud colour" % label
+	)
+	check_eq(
+		SkyView.cloud_opacity(),
+		_uncached_mix(func(_s, t): return SkyView.CLOUD_OPACITY[t], 0.0),
+		"%s: cloud opacity" % label
+	)
+	for t in samples:
+		check_eq(
+			SkyView.sky_color(t),
+			_uncached_mix(func(_s, tm): return SkyView.gradient_color(tm, t), UI.CLEAR),
+			"%s: sky at %.2f" % [label, t]
+		)
+	for color in island:
+		check_eq(
+			SkyView.island_color(color),
+			_uncached_mix(func(s, _t): return SkyView.season_color(s, color), UI.CLEAR),
+			"%s: island %s" % [label, color]
+		)
+
+
+## The layers as SkyView worked them out before #318, at the blend its cache
+## was last filled at (so a tick of the clock between calls can't differ).
+func _uncached_layers() -> Array:
+	var b: float = SkyView._cache_blend
+	if b >= 1.0:
+		return [[SkyView.season, SkyView.time_of_day, 1.0]]
+	return [
+		[SkyView._from_season, SkyView._from_time, 1.0 - b],
+		[SkyView.season, SkyView.time_of_day, b],
+	]
+
+
+## SkyView's mix before #318: `pick` per layer, through a lambda.
+func _uncached_mix(pick: Callable, zero: Variant) -> Variant:
+	var out: Variant = zero
+	for layer in _uncached_layers():
+		out += pick.call(layer[0], layer[1]) * layer[2]
+	return out
+
+
+func test_caches_follow_changes() -> void:
+	SkyView.show("spring", "day", true)
+	var day_layers := SkyView.layers()
+	check(is_same(SkyView.layers(), day_layers), "reused while nothing changes")
+	var day_sky := SkyView.sky_color(0.5)
+	var day_grass := SkyView.island_color(IslandArt.GRASS)
+	check_eq(SkyView.night_amount(), 0.0, "day")
+	SkyView.show("winter", "night", true)
+	check(not is_same(SkyView.layers(), day_layers), "a new view, new layers")
+	check_eq(SkyView.night_amount(), 1.0, "night at once")
+	check(SkyView.sky_color(0.5) != day_sky, "the sky colour follows")
+	check(SkyView.island_color(IslandArt.GRASS) != day_grass, "the island colour follows")
+	SkyView.show("spring", "day")
+	_hold_progress(0.25)
+	var early := SkyView.night_amount()
+	_hold_progress(0.75)
+	var late := SkyView.night_amount()
+	check(early > late and late > 0.0 and early < 1.0, "follows the fade")
+	check_eq(SkyView.layers().size(), 2, "two layers mid-fade")
+	# Showing the incoming view at once ends the fade without a new version.
+	SkyView.show("spring", "day", true)
+	check_eq(SkyView.layers().size(), 1, "the fade ends")
+	check_eq(SkyView.night_amount(), 0.0, "and the sky settles")
+	_reset()
+
+
+## Callers can't change what the caches hand out.
+func test_cached_results_are_read_only() -> void:
+	_reset()
+	check(SkyView.layers().is_read_only(), "layers")
+	check(SkyView.features("fall", "day").is_read_only(), "features")
+	var unknown := SkyView.features("autumn", "day")
+	check(unknown.is_read_only() and unknown.is_empty(), "an unknown view's")
+	var stops := SkyView.gradient_stops()
+	var first := stops[0]
+	stops[0] = 0.5
+	check_eq(SkyView.gradient_stops()[0], first, "gradient stops are a copy")
