@@ -258,7 +258,9 @@ static func _dim_texture() -> GradientTexture2D:
 	return texture
 
 
-## The gold crown beside the best score, drawn on a 24-unit grid.
+## The gold crown beside the best score, drawn on a 24-unit grid. It's a
+## filled shape with a second colour around it, not one of UI.draw_icon()'s
+## single-colour line icons.
 class Crown:
 	extends Control
 
@@ -287,31 +289,18 @@ class Crown:
 
 
 ## The trophy beside "Score saved to Game Center", stroked in the text colour.
+## Unlike the buttons' and rows' icons, its stroke scales with the icon, so
+## the 16-point trophy stays as light as the text beside it.
 class Trophy:
 	extends Control
 
+	const SIDE := 16.0
+
 	func _init() -> void:
-		custom_minimum_size = Vector2(16, 16)
+		custom_minimum_size = Vector2(SIDE, SIDE)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var s := size.x / 24.0
-		var color := Palette.MUTED
-		var w := 2.0 * s
-		# Cup: a rim, straight sides and a round bottom.
-		var cup := PackedVector2Array(
-			[Vector2(8, 9), Vector2(8, 4), Vector2(16, 4), Vector2(16, 9)]
-		)
-		for i in range(1, 8):
-			var a := PI * i / 8.0
-			cup.append(Vector2(12 + 4 * cos(a), 9 + 4 * sin(a)))
-		cup.append(Vector2(8, 9))
-		for i in range(cup.size()):
-			cup[i] *= s
-		draw_polyline(cup, color, w, true)
-		# Handles.
-		draw_arc(Vector2(8, 8) * s, 2.5 * s, PI * 0.5, PI * 1.5, 8, color, w, true)
-		draw_arc(Vector2(16, 8) * s, 2.5 * s, -PI * 0.5, PI * 0.5, 8, color, w, true)
-		# Stem and base.
-		draw_line(Vector2(12, 13) * s, Vector2(12, 17) * s, color, w, true)
-		draw_line(Vector2(8, 20) * s, Vector2(16, 20) * s, color, w, true)
+		var box := Rect2(Vector2.ZERO, size)
+		var unit: float = UI.icon_grid(box).get_scale().x
+		UI.draw_icon(self, "trophy", box, Palette.MUTED, 2.0 * unit)

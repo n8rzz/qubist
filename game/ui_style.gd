@@ -138,6 +138,159 @@ static func icon_button(
 	return b
 
 
+## Maps the designs' 24-unit icon grid onto `rect` for draw_icon(): the grid
+## stays square, spans `rect`'s shorter side and sits in the middle of it, so
+## grid point (12, 12) lands on `rect`'s centre.
+static func icon_grid(rect: Rect2) -> Transform2D:
+	var unit := minf(rect.size.x, rect.size.y) / 24.0
+	return Transform2D(0.0, Vector2(unit, unit), 0.0, rect.get_center() - Vector2(12, 12) * unit)
+
+
+## Draws the `kind` line icon on `canvas` in `color`, on the designs' 24-unit
+## grid scaled onto `rect` (#246), so the UI needs no icon assets. Strokes are
+## `width` points thick whatever the icon's size, as the designs have them. An
+## unknown `kind` draws nothing.
+##
+## `kind` is one of "home", "back", "chevron", "close", "settings", "stats",
+## "undo", "next", "replay", "rotate_left", "rotate_right", "music", "sound",
+## "haptics", "grid", "sky", "tree", "tip", "share" or "trophy".
+static func draw_icon(
+	canvas: CanvasItem, kind: String, rect: Rect2, color: Color, width := 2.0
+) -> void:
+	var grid := icon_grid(rect)
+	var unit: float = grid.get_scale().x
+	# Each shape below is a run of x, y pairs on the grid: `path` strokes it,
+	# `line` strokes one segment and `arc` a circle or part of one.
+	var points := func(coords: Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for i in range(0, coords.size(), 2):
+			out.append(grid * Vector2(coords[i], coords[i + 1]))
+		return out
+	var path := func(coords: Array, aa := true) -> void:
+		canvas.draw_polyline(points.call(coords), color, width, aa)
+	var line := func(from: Vector2, to: Vector2, aa := true) -> void:
+		canvas.draw_line(grid * from, grid * to, color, width, aa)
+	var arc := func(center: Vector2, radius: float, from: float, to: float, steps := 24) -> void:
+		canvas.draw_arc(grid * center, radius * unit, from, to, steps, color, width, true)
+	match kind:
+		"home":
+			# A roof over an open-bottomed house.
+			path.call([4, 11, 12, 4, 20, 11])
+			path.call([6, 9.5, 6, 20, 18, 20, 18, 9.5])
+		"back":
+			path.call([16, 4, 8, 12, 16, 20])
+		"chevron":
+			path.call([9, 5, 16, 12, 9, 19])
+		"close":
+			line.call(Vector2(6, 6), Vector2(18, 18))
+			line.call(Vector2(18, 6), Vector2(6, 18))
+		"settings":
+			# Two sliders, each with its knob.
+			line.call(Vector2(4, 8), Vector2(20, 8), false)
+			line.call(Vector2(4, 16), Vector2(20, 16), false)
+			canvas.draw_circle(grid * Vector2(15, 8), 3.0 * unit, color)
+			canvas.draw_circle(grid * Vector2(9, 16), 3.0 * unit, color)
+		"stats":
+			path.call([5, 20, 5, 10])
+			path.call([12, 20, 12, 4])
+			path.call([19, 20, 19, 13])
+		"undo":
+			# A hook arrow: a line runs left into an arrowhead, its tail
+			# curving back up and round from the right.
+			arc.call(Vector2(13, 13), 6.0, -PI * 0.5, PI * 0.5)
+			line.call(Vector2(13, 7), Vector2(5, 7))
+			line.call(Vector2(13, 19), Vector2(8, 19))
+			path.call([9, 3, 5, 7, 9, 11])
+		"next":
+			# Skip to the next track (#166): a play triangle up against a bar.
+			canvas.draw_colored_polygon(points.call([6, 5.5, 15, 12, 6, 18.5]), color)
+			canvas.draw_line(
+				grid * Vector2(17.5, 5.5), grid * Vector2(17.5, 18.5), color, 2.4, true
+			)
+		"replay":
+			# A circle left open at the top left, with an arrow into the gap.
+			arc.call(Vector2(12, 12), 8.0, PI, -2.4)
+			path.call([4, 4, 4, 9, 9, 9])
+			path.call([10.5, 9.5, 14.5, 12, 10.5, 14.5, 10.5, 9.5])
+		"rotate_left", "rotate_right":
+			# An open circle with an L-shaped arrowhead at its top-left (or
+			# top-right).
+			var flip := 1.0 if kind == "rotate_left" else -1.0
+			var start := PI if kind == "rotate_left" else 0.0
+			arc.call(Vector2(12, 12), 8.0, start, start - deg_to_rad(312.5) * flip, 40)
+			var corner := []
+			for p: Vector2 in [Vector2(-8, -8), Vector2(-8, -3), Vector2(-3, -3)]:
+				corner.append_array([12 + p.x * flip, 12 + p.y])
+			path.call(corner)
+		"music":
+			# Two quavers under one beam.
+			path.call([9, 18, 9, 6, 19, 4, 19, 16])
+			arc.call(Vector2(6.5, 18), 2.5, 0.0, TAU)
+			arc.call(Vector2(16.5, 16), 2.5, 0.0, TAU)
+		"sound":
+			# A speaker cone with two waves off its right-hand side.
+			path.call([4, 10, 4, 14, 8, 14, 13, 18, 13, 6, 8, 10, 4, 10])
+			arc.call(Vector2(13.85, 12), 4.0, -0.85, 0.85)
+			arc.call(Vector2(13.9, 12), 7.5, -0.82, 0.82)
+		"haptics":
+			# A phone shaking, with a line of air either side. Its four
+			# rounded corners are drawn clockwise from the top left.
+			arc.call(Vector2(10, 5), 2.0, PI, PI * 1.5)
+			arc.call(Vector2(14, 5), 2.0, PI * 1.5, TAU)
+			arc.call(Vector2(14, 19), 2.0, 0.0, PI * 0.5)
+			arc.call(Vector2(10, 19), 2.0, PI * 0.5, PI)
+			path.call([10, 3, 14, 3])
+			path.call([16, 5, 16, 19])
+			path.call([14, 21, 10, 21])
+			path.call([8, 19, 8, 5])
+			path.call([4, 8, 4, 16])
+			path.call([20, 8, 20, 16])
+		"grid":
+			# Two axes with ticks along them, the middle one longer.
+			path.call([4, 4, 4, 20, 20, 20])
+			for t: float in [8.0, 12.0, 16.0]:
+				var tick := 5.0 if t == 12.0 else 3.0
+				path.call([t, 20, t, 20 - tick])
+				path.call([4, t, 4 + tick, t])
+		"sky":
+			# A sun half over the horizon, with three rays.
+			arc.call(Vector2(12, 16), 5.0, PI, TAU)
+			path.call([3, 16, 21, 16])
+			path.call([6, 20, 18, 20])
+			path.call([12, 4, 12, 7])
+			path.call([4.8, 8.8, 6.9, 10.9])
+			path.call([19.2, 8.8, 17.1, 10.9])
+		"tree":
+			# A Christmas tree: two tiers, a trunk and a star.
+			path.call([12, 6, 7, 12, 9.5, 12, 5, 18, 19, 18, 14.5, 12, 17, 12, 12, 6])
+			path.call([12, 18, 12, 21])
+			path.call([12, 1.5, 12, 4])
+			path.call([10.8, 2.75, 13.2, 2.75])
+		"tip":
+			# A light bulb in its holder.
+			arc.call(Vector2(12, 10), 6.0, PI * 0.75, PI * 2.25)
+			path.call([7.8, 14.2, 9.5, 16, 9.5, 17.5, 14.5, 17.5, 14.5, 16, 16.2, 14.2])
+			path.call([10, 20.5, 14, 20.5])
+		"share":
+			# A tray with an arrow going up out of it.
+			path.call([8, 10, 5, 10, 5, 20, 19, 20, 19, 10, 16, 10])
+			path.call([12, 15, 12, 3])
+			path.call([8, 7, 12, 3, 16, 7])
+		"trophy":
+			# A cup with a rim, straight sides and a round bottom, two
+			# handles, a stem and a base.
+			var cup := [8, 9, 8, 4, 16, 4, 16, 9]
+			for i in range(1, 8):
+				var a := PI * i / 8.0
+				cup.append_array([12 + 4 * cos(a), 9 + 4 * sin(a)])
+			cup.append_array([8, 9])
+			path.call(cup)
+			arc.call(Vector2(8, 8), 2.5, PI * 0.5, PI * 1.5, 8)
+			arc.call(Vector2(16, 8), 2.5, -PI * 0.5, PI * 0.5, 8)
+			line.call(Vector2(12, 13), Vector2(12, 17))
+			line.call(Vector2(8, 20), Vector2(16, 20))
+
+
 ## A text button: a white card with ink text, or teal with white text when
 ## `primary`.
 static func text_button(text: String, font_size: int, primary := false) -> Button:
