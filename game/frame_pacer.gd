@@ -10,8 +10,10 @@ extends RefCounted
 
 ## 30 fps is smooth enough for drifting clouds and twinkling stars.
 const IDLE_FPS := 30
-## While something the player is watching or driving moves.
-const ACTIVE_FPS := 120
+## While something the player is watching or driving moves. 60 is plenty
+## for a turn-based puzzle; 120 on ProMotion iPhones roughly doubled the
+## cost of drags, turns and fades for little visible gain (#315).
+const ACTIVE_FPS := 60
 ## Stay at the active rate this long after the last activity, so a
 ## settling animation doesn't stutter at the crossover.
 const LINGER_SECONDS := 0.5

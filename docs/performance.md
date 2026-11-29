@@ -225,4 +225,4 @@ What these first rows show so far (details in #324):
 - **Home is the heaviest screen.** It's often below its 30 fps cap, with ~800–2100 draw calls. The Time Profiler puts most of the main thread in GDScript `_draw()` polygon redraws, plus a new vertex buffer for each polygon every frame (#314, #318).
 - **The 3D tower barely registers.** It's ~0.2% of CPU samples in A and C, which makes #313 the least urgent fix.
 - **Idle busy time steps up without more work.** In the 2026-11-28 A run, busy goes ~11 → ~18 → ~27.5 ms with flat draw calls and the same CPU sample rate, so the main thread is waiting, probably on the GPU. Still unexplained.
-- **Dragging can't reach 120 fps** and keeps the main thread ~88% busy (#315, #316).
+- **Dragging can't reach 120 fps** and keeps the main thread ~88% busy (#315, #316). These rows predate #315, which lowered the active cap (`FramePacer.ACTIVE_FPS`) from 120 to 60, so later drag rows should show a cap of (60).
