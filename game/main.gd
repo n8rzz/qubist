@@ -33,6 +33,8 @@ const Analytics := preload("res://core/analytics.gd")
 const ErrorReporter := preload("res://game/error_reporter.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
 const PerfMonitor := preload("res://game/perf_monitor.gd")
+const CustomMonitors := preload("res://game/custom_monitors.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 ## Loaded only in debug builds, so release builds never reach it (#326).
 const BENCH_RUN_PATH := "res://game/bench_run.gd"
 
@@ -82,6 +84,8 @@ var game_save_path := "user://game.json"
 ## builds and the headless tests never run it.
 var perf_enabled := OS.is_debug_build() and DisplayServer.get_name() != "headless"
 var perf_monitor: PerfMonitor
+## The qubist/* counters in Debugger › Monitors (#327), with the perf monitor.
+var custom_monitors: CustomMonitors
 ## The benchmark (game/bench_run.gd, #326) while one is running.
 var bench: Node
 ## The "+points" pop, the combo/streak banner and the header count-up.
@@ -165,6 +169,8 @@ func _ready() -> void:
 	drag.dropped.connect(_place)
 	_build_ui()
 	if perf_enabled:
+		custom_monitors = CustomMonitors.new(self)
+		add_child(custom_monitors)
 		perf_monitor = PerfMonitor.new(perf_scene, viewport_box.get_child(0))
 		add_child(perf_monitor)
 	if not resume_game():
@@ -291,6 +297,7 @@ func _process(delta: float) -> void:
 func update_sky(delta: float) -> void:
 	SkyView.follow_clock(delta, drag.is_dragging() or bench_running())
 	viewport_box.modulate = SkyView.tint()
+	PerfCounters.bump(PerfCounters.LABEL_UPDATES)
 	var snow := SkyView.snow_amount()
 	if not is_equal_approx(tower.snow_amount(), snow):
 		tower.set_snow(snow)
@@ -309,6 +316,7 @@ func _update_axis_labels(delta: float) -> void:
 		var label := axis_labels[i]
 		label.modulate.a = move_toward(label.modulate.a, target, delta / AXIS_LABEL_FADE_SECONDS)
 		label.position = points[i] - label.size * 0.5
+	PerfCounters.bump(PerfCounters.LABEL_UPDATES, axis_labels.size())
 
 
 # --- Input ---
@@ -504,6 +512,7 @@ func _refresh() -> void:
 	slice_chip.visible = swiper.is_sliced()
 	show_all_button.visible = swiper.is_sliced()
 	slice_chip.text = swiper.chip_text(step)
+	PerfCounters.bump(PerfCounters.LABEL_UPDATES)
 	for i in range(axis_buttons.size()):
 		axis_buttons[i].set_pressed_no_signal(i == swiper.mode)
 

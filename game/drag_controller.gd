@@ -12,6 +12,7 @@ signal target_changed
 signal dropped(index: int, origin: Vector3i)
 
 const Rules := preload("res://core/rules.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 const ViewMath := preload("res://game/view_math.gd")
 
 ## A dragged piece floats this far above the finger so the finger doesn't
@@ -126,7 +127,11 @@ func fade_occluders(faded: Dictionary, filled: Array) -> void:
 
 ## The legal origins the piece may snap to, after `allowed_origins`.
 func snap_origins(piece) -> Array[Vector3i]:
+	var started := Time.get_ticks_usec() if PerfCounters.enabled else 0
 	var legal := Rules.legal_positions(host.game.grid, piece)
+	if PerfCounters.enabled:
+		PerfCounters.set_value(PerfCounters.SNAP_SEARCH_USEC, Time.get_ticks_usec() - started)
+		PerfCounters.bump(PerfCounters.SNAP_SEARCHES)
 	if allowed_origins == null:
 		return legal
 	var out: Array[Vector3i] = []
@@ -142,7 +147,9 @@ func _find_snap(piece, point: Vector2) -> Array:
 	var best_distance := SNAP_RADIUS
 	var best := Vector3i.ZERO
 	var found := false
-	for origin in snap_origins(piece):
+	var origins := snap_origins(piece)
+	PerfCounters.set_value(PerfCounters.SNAP_ORIGINS, origins.size())
+	for origin in origins:
 		var center := ViewMath.cells_center(piece.cells_at(origin), host.config.grid_size)
 		var d: float = host.tower.project_point(center).distance_to(point)
 		if d < best_distance:

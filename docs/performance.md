@@ -2,12 +2,13 @@
 
 The phone gets warm after 5–10 minutes of play (#34). This page covers how to measure what the game costs, so each fix in #313–#320 can be checked against a baseline (#321).
 
-There are four tools, from quickest to most realistic:
+There are five tools, from quickest to most realistic:
 
 | Tool | What it measures | Where |
 | --- | --- | --- |
 | `tools/benchmark.gd` | CPU time of the per-frame work: sky, weather and Home art drawing, the island, the SkyView helpers, the drag snap search, and the game screen's `_process` | Headless, on a desktop |
-| Perf monitor (`game/perf_monitor.gd`) | Frame rate, frame, process and busy times, draw calls, and the CPU and GPU render time of the screen and the tower, for each screen | Debug builds, on the device |
+| Perf monitor (`game/perf_monitor.gd`) | Frame rate, frame, process and busy times, draw calls, the CPU and GPU render time of the screen and the tower, node counts, render memory and the main custom monitors, for each screen | Debug builds, on the device |
+| Custom monitors (`game/custom_monitors.gd`) | Game counters (cubes drawn, snap search, tower renders, sky and island rebuilds…), graphed live next to the engine's | Debug builds, in the editor's Debugger › Monitors |
 | Benchmark scene (`game/bench_run.gd`) | The perf monitor's numbers for a fixed, scripted worst case, the same on every run, plus a leak check, written to one JSON file per run | Debug builds, on the device or a desktop |
 | Xcode Instruments | Energy, thermal state, GPU and CPU time across the whole app | On the device |
 
@@ -36,7 +37,7 @@ The screens are `home`, `stats`, `settings`, `tutorial`, `game_over`, `drag` (a 
 A `[perf]` line reads:
 
 ```
-game_idle 5.0s 30fps (cap 30) frame 33.3/33.3/47.4ms process 0.28/0.37ms busy 6.65/9.24ms draws 405 prims 68475 render cpu 0.27 gpu 0.56ms tower cpu 0.46 gpu 6.50ms
+game_idle 3.5s 30fps (cap 30) frame 33.5/33.3/51.4ms process 0.38/0.43ms busy 5.85/6.00ms draws 350 prims 64378 render cpu 0.30 gpu 1.37ms tower cpu 0.38 gpu 4.53ms renders 30/s cubes 0 snaps 0 nodes 368 objects 2736 orphans 0 mem tex 39.9 video 56.9 buf 8.8MiB
 ```
 
 | Field | Meaning |
@@ -48,12 +49,39 @@ game_idle 5.0s 30fps (cap 30) frame 33.3/33.3/47.4ms process 0.28/0.37ms busy 6.
 | `draws`, `prims` | Draw calls and primitives per frame, 2D and 3D together |
 | `render cpu/gpu` | The main screen's render time: 2D sky, weather and UI |
 | `tower cpu/gpu` | The tower's 3D SubViewport. 0 while it is hidden (on Home). |
+| `renders`, `cubes`, `snaps` | Tower renders per second, solid cubes and the drag's snap origins, from the custom monitors (section 3) |
+| `nodes`, `objects`, `orphans` | Nodes in the tree, all objects, and nodes outside the tree. If these climb over a long session, something leaks (tweens, rubble, toasts); orphans are the clearest sign. |
+| `mem tex/video/buf` | Texture, video and buffer memory in MiB. The tower's SubViewport at native resolution with 4× MSAA shows up here, so #313's scale and MSAA changes should too. |
 
-The CSV has every average plus the p95 and max for frame, process and busy time.
+The CSV has every average plus the p95 and max for frame, process and busy time. `target_fps` is the frame cap `FramePacer` set (`Engine.max_fps`), for checking #315.
 
 Measuring render time costs a little itself, so compare monitor numbers with other monitor numbers, not with a release build.
 
-## 3. Benchmark scene (debug builds)
+## 3. Custom monitors (debug builds)
+
+The same debug builds register Qubist's own counters with `Performance.add_custom_monitor()` (#327). In the editor they show under **Debugger › Monitors**, in a `qubist` group next to the engine's monitors, and can be graphed live, on a desktop run or a remote-debug run on the phone. The perf monitor logs the main ones (`renders`, `cubes`, `snaps`), and the benchmark scene snapshots all of them. Release builds and the headless tests don't register them.
+
+Counters marked /s are counted where the work happens (`game/perf_counters.gd`, one bool check and an integer add) and turned into a rate once a second, so they add nothing per frame. Each reads 0 when what it counts isn't there: no drag, or the tower hidden on Home.
+
+| Monitor | What it tells you |
+| --- | --- |
+| `tower/solid_cubes` | Placed cubes drawn solid. More cubes, more tower GPU time. |
+| `tower/crumbling_cubes`, `tower/rubble` | Cubes shaking and rubble pieces during the loss crumble |
+| `tower/faded_cubes` | Cubes drawn faded (in front of the ghost, or outside the slice): the transparent pass |
+| `tower/clearing_cubes` | Cubes breaking up in a line clear |
+| `tower/renders_per_sec` | How often the tower's SubViewport renders: the frame rate today, since it renders every frame it's shown. #313 should bring it down while nothing moves. |
+| `drag/snap_origins` | Legal origins the last snap search checked, while dragging |
+| `drag/snap_searches_per_sec` | How often `Rules.legal_positions` runs for the drag. Today that's every touch-move; #316 should cut it. |
+| `drag/snap_search_usec` | How long the last `Rules.legal_positions` took, in µs, while dragging |
+| `sky/falling` | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
+| `sky/crossfading` | 1 while a season or time-of-day crossfade runs, else 0 |
+| `sky/shape_rebuilds_per_sec` | Sky backdrop and weather redraws, each of which rebuilds its shapes on the CPU (#314, #318). Every visible view counts, so Home over the game counts both. |
+| `island/mesh_rebuilds_per_sec` | Island top mesh rebuilds. Only on a sky change or during a crossfade; anything else is waste (#317). |
+| `ui/label_updates_per_sec` | Label text, label colour and on-screen modulate writes from the game screen and sky text (#319). Writes, not changes, so a value written every frame unchanged still counts. |
+| `frame/max_fps` | The cap `FramePacer` set (`Engine.max_fps`), for #315 |
+| `frame/tweens` | Tweens running. A count that keeps climbing is a leak. |
+
+## 4. Benchmark scene (debug builds)
 
 Scenarios A–D depend on what happens to be on screen: the sky, how full the tower is, and whether a clear or crumble happens. The benchmark scene (#326) puts the heaviest things on screen the same way every time, with a fixed seed. That gives a worst-case number you can compare from run to run and from phone to phone.
 
@@ -106,9 +134,9 @@ It prints each phase's fps, frame p95, process, busy, render and tower GPU, draw
 
 CI runs every phase headless on short timings (`tests/smoke_bench.gd`). This only checks that the scene still loads, finishes and gives the game back. It doesn't check timings, since CI machines vary too much and headless has no GPU.
 
-Godot can't read the thermal state or battery level, which matter most for #34. Those need a small iOS plugin (`ProcessInfo.thermalState`, `UIDevice.batteryLevel`). Until then, read them from Instruments (section 4).
+Godot can't read the thermal state or battery level, which matter most for #34. Those need a small iOS plugin (`ProcessInfo.thermalState`, `UIDevice.batteryLevel`). Until then, read them from Instruments (section 5).
 
-## 4. Xcode Instruments (on the device)
+## 5. Xcode Instruments (on the device)
 
 Build and run from Xcode as in [ios-device-build.md](ios-device-build.md), then use Product › Profile, or attach Instruments to the running app:
 

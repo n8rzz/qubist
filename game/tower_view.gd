@@ -857,6 +857,16 @@ func rubble_count() -> int:
 	return _rubble.multimesh.instance_count
 
 
+## Cubes drawn faded: the ones in front of the ghost or outside the slice.
+func faded_count() -> int:
+	return _faded.multimesh.instance_count
+
+
+## Cubes drawn breaking up in a line clear.
+func clearing_count() -> int:
+	return _clearing.multimesh.instance_count
+
+
 ## Where each rubble piece comes to rest, in the tower's space.
 func rubble_rests() -> Array[Vector3]:
 	var out: Array[Vector3] = []

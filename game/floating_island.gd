@@ -17,6 +17,7 @@ extends Node3D
 
 const IslandArt := preload("res://game/island_art.gd")
 const SkyView := preload("res://game/sky_view.gd")
+const PerfCounters := preload("res://game/perf_counters.gd")
 const SideShader := preload("res://game/shaders/island_side.gdshader")
 
 ## Grass reaches this many cells past the footprint on every side.
@@ -99,6 +100,7 @@ func _process(_delta: float) -> void:
 func paint() -> void:
 	_painted_version = SkyView.version
 	_tops.mesh = _tops_mesh()
+	PerfCounters.bump(PerfCounters.ISLAND_MESH_REBUILDS)
 	_ripple_material.albedo_color = Color(
 		SkyView.island_color(IslandArt.RIPPLE) * TOP_TINT, _ripple_material.albedo_color.a
 	)
