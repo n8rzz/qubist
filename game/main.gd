@@ -40,7 +40,6 @@ const BENCH_RUN_PATH := "res://game/bench_run.gd"
 
 # Layout, in points (one point is one pixel of the 390×844 base viewport).
 const GAP := 8
-const HEADER_HEIGHT := 56
 const TRAY_HEIGHT := 140
 const CONTROLS_HEIGHT := 72
 
@@ -904,7 +903,7 @@ func _build_ui() -> void:
 
 func _build_header() -> Control:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = HEADER_HEIGHT
+	row.custom_minimum_size.y = UI.HEADER_HEIGHT
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 
 	# Home and Undo sit opposite Settings. Both sides get the same width,
