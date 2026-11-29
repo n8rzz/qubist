@@ -11,6 +11,12 @@ extends Control
 ## under Reduce Motion they simply stand still.
 ##
 ## Positions are in the design's 390 × 844 frame, stretched to the control.
+##
+## Everything here moves, so it's redrawn each frame, but cheaply (#314):
+## each particle's random numbers are worked out once, and the petal, leaf
+## and wing shapes are built and triangulated once and then placed with a
+## transform. Under Reduce Motion it's only redrawn when the view or size
+## changes.
 
 const Palette := preload("res://game/palette.gd")
 const SkyView := preload("res://game/sky_view.gd")
@@ -45,20 +51,96 @@ const FALLING := {
 	"snow": [34, Vector2(4, 8), Vector2(-30, 30), Vector2(0, 0), Vector2(7, 14)],
 	"seed": [10, Vector2(4, 4), Vector2(60, 160), Vector2(0, 0), Vector2(14, 20)],
 }
+## Each falling kind's salt, which keeps its particles out of step with the
+## other kinds': 17 times its place in FALLING, counting from 1.
+const SALTS := {"petal": 17, "leaf": 34, "snow": 51, "seed": 68}
+const FIREFLIES := 14
+const SNOW_SIZES := [4.0, 5.0, 6.0, 8.0]
+
+## Per falling kind, each particle's [seconds to fall, start, drift, turn in
+## radians, x, pick], worked out once (#314) rather than every frame.
+static var _particles := {}
+## The petal and leaf shapes, built once.
+static var _blobs := {}
+## A butterfly's wing at full spread, built once.
+static var _wing: DrawUtil.Shape
+## Each firefly's [seconds per loop, start, home].
+static var _fireflies: Array = []
+
+## What the last redraw was for: [size, SkyView.version, blend, still].
+## Under Reduce Motion nothing moves, so nothing is redrawn until it changes.
+var _drawn := []
+## Falling particles on screen at the last redraw.
+var _falling := 0
 
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_tables()
+
+
+static func _build_tables() -> void:
+	if not _particles.is_empty():
+		return
+	for kind in FALLING:
+		var spec: Array = FALLING[kind]
+		var salt: int = SALTS[kind]
+		var table: Array = []
+		for i in int(spec[0]):
+			(
+				table
+				. append(
+					[
+						lerpf(spec[4].x, spec[4].y, DrawUtil.rand(i + salt, 1)),
+						DrawUtil.rand(i + salt, 2),
+						lerpf(spec[2].x, spec[2].y, DrawUtil.rand(i + salt, 3)),
+						deg_to_rad(lerpf(spec[3].x, spec[3].y, DrawUtil.rand(i + salt, 4))),
+						380.0 * DrawUtil.rand(i + salt, 5),
+						DrawUtil.rand(i + salt, 6),
+					]
+				)
+			)
+		_particles[kind] = table
+	_blobs["petal"] = DrawUtil.Shape.new(blob(FALLING["petal"][1] * 0.5, 0.0))
+	_blobs["leaf"] = DrawUtil.Shape.new(blob(FALLING["leaf"][1] * 0.5, 1.0))
+	_wing = DrawUtil.Shape.new(DrawUtil.ellipse(Vector2.ZERO, Vector2(4.5, 5), 16))
+	for i in FIREFLIES:
+		(
+			_fireflies
+			. append(
+				[
+					3.0 + 3.0 * DrawUtil.rand(i + 300, 1),
+					DrawUtil.rand(i + 300, 2),
+					Vector2(
+						30.0 + 330.0 * DrawUtil.rand(i + 300, 3),
+						250.0 + 310.0 * DrawUtil.rand(i + 300, 4)
+					),
+				]
+			)
+		)
 
 
 func _process(_delta: float) -> void:
-	if is_visible_in_tree():
-		queue_redraw()
+	if not is_visible_in_tree():
+		return
+	var state := [size, SkyView.version, SkyView.blend(), SkyView.still]
+	if SkyView.still and state == _drawn:
+		# Standing still, but still on screen.
+		PerfCounters.add_this_frame(PerfCounters.SKY_FALLING, _falling)
+		return
+	_drawn = state
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_drawn = []
 
 
 func _draw() -> void:
 	PerfCounters.bump(PerfCounters.SKY_SHAPE_REBUILDS)
+	_falling = 0
 	var k := Vector2(size.x / 390.0, size.y / 844.0)
 	var seconds := SkyView.seconds()
 	for layer in SkyView.layers():
@@ -77,70 +159,66 @@ func _draw() -> void:
 ## Where falling particle `i` of `kind` is, as [position in the design
 ## frame, turn in radians, progress 0–1 down its fall].
 static func falling_at(kind: String, i: int, seconds: float) -> Array:
-	var spec: Array = FALLING[kind]
-	var salt := 17 * (FALLING.keys().find(kind) + 1)
-	var duration := lerpf(spec[4].x, spec[4].y, DrawUtil.rand(i + salt, 1))
-	var p := fposmod(seconds / duration + DrawUtil.rand(i + salt, 2), 1.0)
-	var drift := lerpf(spec[2].x, spec[2].y, DrawUtil.rand(i + salt, 3))
-	var turn := deg_to_rad(lerpf(spec[3].x, spec[3].y, DrawUtil.rand(i + salt, 4)))
-	var x := 380.0 * DrawUtil.rand(i + salt, 5) + drift * p
-	return [Vector2(x, -40.0 + 680.0 * p), turn * p, p]
+	_build_tables()
+	var at: Array = _particles[kind][i]
+	var p := fposmod(seconds / at[0] + at[1], 1.0)
+	return [Vector2(at[4] + at[2] * p, -40.0 + 680.0 * p), at[3] * p, p]
 
 
 func _draw_falling(kind: String, night: bool, k: Vector2, seconds: float, alpha: float) -> void:
-	var spec: Array = FALLING[kind]
-	var salt := 17 * (FALLING.keys().find(kind) + 1)
+	var table: Array = _particles[kind]
 	var bottom := size.y * FALL_SHARE
+	var fade_height := size.y * FADE_SHARE
+	var dim := NIGHT_DIM if night else 1.0
 	var drawn := 0
-	for i in int(spec[0]):
-		var at: Array = falling_at(kind, i, seconds)
-		var pos := Vector2(at[0].x * k.x, at[0].y * k.y)
+	for i in table.size():
+		var at: Array = table[i]
+		var p := fposmod(seconds / at[0] + at[1], 1.0)
+		var pos := Vector2((at[4] + at[2] * p) * k.x, (-40.0 + 680.0 * p) * k.y)
 		if pos.y > bottom:
 			continue
 		drawn += 1
-		var fade := clampf((bottom - pos.y) / (size.y * FADE_SHARE), 0.0, 1.0) * alpha
-		var pick := DrawUtil.rand(i + salt, 6)
+		var fade := clampf((bottom - pos.y) / fade_height, 0.0, 1.0) * alpha
+		var pick: float = at[5]
 		match kind:
 			"petal":
 				var color: Color = PETALS[int(pick * PETALS.size())]
-				color.a = (NIGHT_DIM if night else 1.0) * fade
-				_blob(pos, spec[1] * 0.5, at[1], color, 0.0)
+				color.a = dim * fade
+				DrawUtil.fill(self, _blobs[kind], Transform2D(at[3] * p, pos), color)
 			"leaf":
 				var color: Color = LEAVES[int(pick * LEAVES.size())]
-				color.a = (NIGHT_DIM if night else 1.0) * fade
-				_blob(pos, spec[1] * 0.5, at[1], color, 1.0)
+				color.a = dim * fade
+				DrawUtil.fill(self, _blobs[kind], Transform2D(at[3] * p, pos), color)
 			"snow":
-				var diameter: float = [4.0, 5.0, 6.0, 8.0][int(pick * 4.0)]
+				var diameter: float = SNOW_SIZES[int(pick * 4.0)]
 				var opacity := (0.9 if diameter > 5.0 else 0.7) * (0.85 if night else 1.0)
 				draw_circle(pos, diameter * 0.5, Color(1, 1, 1, opacity * fade), true, -1.0, true)
 			"seed":
 				draw_circle(pos, 3.5, Color(1, 1, 1, 0.25 * fade), true, -1.0, true)
 				draw_circle(pos, 2.0, Color(SEED, SEED.a * fade), true, -1.0, true)
+	_falling += drawn
 	PerfCounters.add_this_frame(PerfCounters.SKY_FALLING, drawn)
 
 
-## A petal (round, `point` 0) or leaf (pointed at both ends, `point` 1).
-func _blob(center: Vector2, radii: Vector2, turn: float, color: Color, point: float) -> void:
+## The outline of a petal (round, `point` 0) or leaf (pointed at both ends,
+## `point` 1) with these `radii`, around the origin.
+static func blob(radii: Vector2, point: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for s in 16:
 		var a := s * TAU / 16.0
 		var v := Vector2(cos(a) * radii.x, sin(a) * radii.y)
 		# A leaf pinches toward two opposite corners.
 		v.y *= lerpf(1.0, absf(cos(a)) * 0.4 + 0.6 * absf(sin(a)), point)
-		points.append(center + v.rotated(turn))
-	draw_colored_polygon(points, color)
+		points.append(v)
+	return points
 
 
 func _draw_fireflies(k: Vector2, seconds: float, alpha: float) -> void:
-	for i in 14:
-		var period := 3.0 + 3.0 * DrawUtil.rand(i + 300, 1)
-		var p := fposmod(seconds / period + DrawUtil.rand(i + 300, 2), 1.0)
+	for spec in _fireflies:
+		var p := fposmod(seconds / spec[0] + spec[1], 1.0)
 		# Out and back along a short diagonal, blinking twice on the way.
 		var reach := 1.0 - absf(1.0 - 2.0 * p)
-		var home := Vector2(
-			30.0 + 330.0 * DrawUtil.rand(i + 300, 3), 250.0 + 310.0 * DrawUtil.rand(i + 300, 4)
-		)
-		var at := home + Vector2(14, -12) * reach
+		var at: Vector2 = spec[2] + Vector2(14, -12) * reach
 		var blink := 0.575 - 0.425 * cos(TAU * p * 2.0)
 		var pos := Vector2(at.x * k.x, at.y * k.y)
 		draw_circle(pos, 6.0, Color(FIREFLY_GLOW, 0.3 * blink * alpha), true, -1.0, true)
@@ -161,8 +239,9 @@ func _draw_butterflies(k: Vector2, seconds: float, alpha: float) -> void:
 		var wing := 0.6 + 0.4 * cos(TAU * seconds / 0.35)
 		var color := Color(spec[1], alpha)
 		for side in [-1.0, 1.0]:
-			draw_colored_polygon(
-				DrawUtil.ellipse(pos + Vector2(4.5 * side * wing, -1), Vector2(4.5 * wing, 5), 16),
-				color
+			# The wing's shape, narrowed to `wing` of its full spread.
+			var xform := Transform2D(
+				0.0, Vector2(wing, 1.0), 0.0, pos + Vector2(4.5 * side * wing, -1)
 			)
+			DrawUtil.fill(self, _wing, xform, color)
 		draw_rect(Rect2(pos - Vector2(0.8, 5), Vector2(1.6, 10)), Color(BUTTERFLY_BODY, alpha))

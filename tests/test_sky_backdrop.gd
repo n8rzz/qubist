@@ -1,6 +1,8 @@
 extends "res://tests/q_test.gd"
 
 const SkyBackdrop := preload("res://game/sky_backdrop.gd")
+const SkyView := preload("res://game/sky_view.gd")
+const DrawUtil := preload("res://game/draw_util.gd")
 
 
 ## Where cloud `index`'s first puff sits on screen, `seconds` in.
@@ -121,3 +123,103 @@ func test_santa_only_comes_by_now_and_then() -> void:
 		is_equal_approx(later[0].x, SkyBackdrop.santa_at(0.0, 390.0)[0].x),
 		"Santa should come back around"
 	)
+
+
+# --- Cached parts (#314) ---
+
+
+## A backdrop the phone's size, not in the tree, showing `season` and
+## `time` with the clock stopped. Free it with _done().
+func _still_backdrop(season: String, time: String) -> SkyBackdrop:
+	SkyView.still = true
+	SkyView.christmas = false
+	SkyView.show(season, time, true)
+	var backdrop := SkyBackdrop.new()
+	# Out of the tree, so size it by hand rather than by its anchors.
+	backdrop.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	backdrop.size = Vector2(390, 844)
+	backdrop.refresh()
+	return backdrop
+
+
+func _done(backdrop: SkyBackdrop) -> void:
+	backdrop.free()
+	SkyView.still = false
+	SkyView.show("spring", "day", true)
+
+
+func test_parts_follow_the_view() -> void:
+	var backdrop := _still_backdrop("winter", "night")
+	var back: Dictionary = backdrop._back[0]
+	check(back.stars.all(func(s): return s.visible), "stars out at night")
+	check(back.aurora.visible, "aurora on a winter night")
+	check(back.moon.visible and back.moon_glow.visible, "moon out at night")
+	check(not back.sun_disk.visible and not back.sun_glow.visible, "no sun at night")
+	check(not backdrop._back[1].moon.visible, "no second view without a crossfade")
+	SkyView.show("summer", "day", true)
+	backdrop.refresh()
+	check(back.sun_disk.visible and back.sun_rays.visible, "the day sun has rays")
+	check(not back.stars.any(func(s): return s.visible), "no stars by day")
+	check(not back.aurora.visible, "no aurora by day")
+	check(backdrop._front[0].birds.visible, "birds on a summer day")
+	SkyView.show("summer", "sunset", true)
+	backdrop.refresh()
+	check(back.sun_disk.visible and not back.sun_rays.visible, "only the day sun has rays")
+	_done(backdrop)
+
+
+func test_a_still_sky_waits_for_a_change() -> void:
+	var backdrop := _still_backdrop("spring", "night")
+	var star: Node2D = backdrop._back[0].stars[0]
+	star.modulate = Color.RED
+	backdrop.refresh()
+	check_eq(star.modulate, Color.RED, "nothing changed, so nothing was touched")
+	SkyView.show("fall", "night", true)
+	backdrop.refresh()
+	check(star.modulate != Color.RED, "a new view updates the parts")
+	star.modulate = Color.RED
+	backdrop.size = Vector2(500, 844)
+	backdrop.refresh()
+	check(star.modulate != Color.RED, "a new size updates the parts")
+	_done(backdrop)
+
+
+func test_stars_sit_and_twinkle_as_before() -> void:
+	var backdrop := _still_backdrop("winter", "night")
+	var k := 1.0
+	for i in SkyBackdrop.STAR_COUNT:
+		var star: Node2D = backdrop._back[0].stars[i]
+		# The pre-#314 formula, at second 0.
+		var at := Vector2(
+			(6.0 + 378.0 * DrawUtil.rand(i, 1)) * k, 8.0 + 470.0 * DrawUtil.rand(i, 2)
+		)
+		var twinkle := 0.6 - 0.4 * cos(TAU * DrawUtil.rand(i, 5))
+		var radius: float = [1.0, 1.0, 1.5, 2.0][int(DrawUtil.rand(i, 3) * 4.0)]
+		check(star.position.is_equal_approx(at), "star %d sits where it did" % i)
+		check(is_equal_approx(star.modulate.a, twinkle), "star %d twinkles as it did" % i)
+		check_eq(SkyBackdrop._stars[i][1], radius, "star %d keeps its size" % i)
+	_done(backdrop)
+
+
+func test_glows_fade_as_before() -> void:
+	# A glow's rings are drawn at full strength and faded by the part, which
+	# multiplies each ring's alpha just as drawing them faded did.
+	var backdrop := _still_backdrop("spring", "day")
+	var glow: Node2D = backdrop._back[0].sun_glow
+	var pulse := 0.0
+	check(is_equal_approx(glow.modulate.a, 0.7 * (0.55 + 0.35 * pulse)), "sun glow strength")
+	check(glow.scale.is_equal_approx(Vector2.ONE * (1.0 + 0.08 * pulse)), "sun glow size")
+	var sun: Array = SkyBackdrop.SUNS["day"]
+	check(glow.position.is_equal_approx(sun[0]), "sun glow sits on the sun")
+	var disk: Node2D = backdrop._back[0].sun_disk
+	check(disk.position.is_equal_approx(sun[0] + Vector2(0, SkyBackdrop.SUN_BOB)), "sun bobs")
+	_done(backdrop)
+
+
+func test_aurora_splits_every_quad() -> void:
+	SkyBackdrop._build_tables()
+	var indices: PackedInt32Array = SkyBackdrop._aurora_indices
+	check_eq(indices.size(), SkyBackdrop.AURORA_STEPS * 2 * 6, "two triangles per quad")
+	var row := SkyBackdrop.AURORA_STEPS + 1
+	for i in indices:
+		check(i >= 0 and i < 3 * row, "index %d is on a band" % i)

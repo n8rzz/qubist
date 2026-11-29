@@ -75,7 +75,7 @@ Counters marked /s are counted where the work happens (`game/perf_counters.gd`, 
 | `drag/snap_search_usec` | How long the last `Rules.legal_positions` took, in µs, while dragging |
 | `sky/falling` | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
 | `sky/crossfading` | 1 while a season or time-of-day crossfade runs, else 0 |
-| `sky/shape_rebuilds_per_sec` | Sky backdrop and weather redraws, each of which rebuilds its shapes on the CPU (#314, #318). Every visible view counts, so Home over the game counts both. |
+| `sky/shape_rebuilds_per_sec` | Sky canvas items redrawn, each of which rebuilds its shapes on the CPU (#314, #318): the backdrop's gradient, each backdrop part (`DrawUtil.Part`) and the weather layer. Since #314 the gradient and most parts redraw only on a view, crossfade or size change; each frame only the weather, plus the aurora, birds and Santa when they show, redraw. Under Reduce Motion it is 0 while nothing changes. Every visible view counts, so Home over the game counts both. |
 | `island/mesh_rebuilds_per_sec` | Island top mesh rebuilds. Only on a sky change or during a crossfade; anything else is waste (#317). |
 | `ui/label_updates_per_sec` | Label text, label colour and on-screen modulate writes from the game screen and sky text (#319). Writes, not changes, so a value written every frame unchanged still counts. |
 | `frame/max_fps` | The cap `FramePacer` set (`Engine.max_fps`), for #315 |
@@ -186,6 +186,15 @@ On a MacBook Pro 16" 2019 (i9-9880H), Godot 4.7.2, before any of #313–#320. Ti
 Rules speed from the bot simulator on the same run (`tools/simulate.gd -- --games=5 --bots=random,mixed`, seed 1): random bot 5 games in 2.2 s (~4.7 ms per move), mixed bot 5 games in 9.8 s (~8 ms per move). Most of a move is `Rules.legal_positions`, so this is a quick before/after check for #316. Leave out the greedy bot for timing, since its games run much longer.
 
 The snap search stands out. A drag runs it on every touch-move, so on a phone dragging can cost several milliseconds per touch event (#316).
+
+After #314 (sky parts drawn once, then moved and faded), same Mac, 2026-11-29, before and after on the same run. Since #314 the backdrop rows time its whole frame: the update in `_process`, the gradient and the parts it repainted.
+
+| Case | before µs | after µs |
+| --- | ---: | ---: |
+| Sky backdrop, per view | 340–770 (winter night the most) | 170–400 (winter night the most) |
+| Sky backdrop, crossfade / Christmas | ~1065 / ~800 | ~400 / ~300 |
+| Sky weather, per view | 50–280 | 40–210 (snow the most) |
+| Sky weather, crossfade | ~535 | ~235 |
 
 ### Desktop perf monitor (debug, windowed)
 
