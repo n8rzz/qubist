@@ -70,9 +70,9 @@ Counters marked /s are counted where the work happens (`game/perf_counters.gd`, 
 | `tower/faded_cubes` | Cubes drawn faded (in front of the ghost, or outside the slice): the transparent pass |
 | `tower/clearing_cubes` | Cubes breaking up in a line clear |
 | `tower/renders_per_sec` | How often the tower's SubViewport renders: the frame rate today, since it renders every frame it's shown. #313 should bring it down while nothing moves. |
-| `drag/snap_origins` | Legal origins the last snap search checked, while dragging |
-| `drag/snap_searches_per_sec` | How often `Rules.legal_positions` runs for the drag. Today that's every touch-move; #316 should cut it. |
-| `drag/snap_search_usec` | How long the last `Rules.legal_positions` took, in µs, while dragging |
+| `drag/snap_origins` | Legal origins (after the tutorial's limit) the last snap search checked, while dragging |
+| `drag/snap_searches_per_sec` | How often `Rules.legal_positions` runs for the drag. Since #316 that's once per drag, at its start; the touch-moves reuse the cached spots and only re-project them when the camera moves. |
+| `drag/snap_search_usec` | How long the last `Rules.legal_positions` took, in µs, while dragging (the one at the drag's start) |
 | `sky/falling` | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
 | `sky/crossfading` | 1 while a season or time-of-day crossfade runs, else 0 |
 | `sky/shape_rebuilds_per_sec` | Sky backdrop and weather redraws, each of which rebuilds its shapes on the CPU (#314, #318). Every visible view counts, so Home over the game counts both. |
