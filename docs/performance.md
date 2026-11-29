@@ -200,6 +200,29 @@ Same Mac, spring day:
 
 To fill in from scenarios A–D on a phone. These are debug builds with the monitor on, so compare them with later device rows, not with a release build. Put the sky's season and time of day under Sky, and the CSV's `session` timestamp under Session.
 
+Numbers from `perf.csv` are the median of the scenario's 5-second windows, with the range in brackets. The first window after a launch is skipped.
+
+**First pass (2026-11-26 and 2026-11-28): use with care.** These rows are something to work from, not a clean baseline:
+
+- **Metal API Validation was on** (Xcode's default for a Debug run). In the Time Profiler traces, 70–75% of CPU samples pass through the validation layer, so busy times are inflated, most of all on draw-heavy screens like Home. Turn it off for the clean re-run (Product › Scheme › Edit Scheme › Run › Diagnostics).
+- **The commit wasn't recorded.** The commits shown are `HEAD` at the time of the run.
+- **Render and tower GPU read 0** on iOS. The Metal backend doesn't seem to report viewport GPU times, so these need Instruments (Game Performance or Metal System Trace).
+- **Energy impact** comes from the Power Profiler's per-subsystem impact (CPU / GPU / display). Only one run recorded it, and its perf data wasn't downloaded. The phone was charging during that run (0.0 %/hr drain, brightness 17%), so it has no battery drop either.
+- **Scenario setup varied.** The 2026-11-28 A run was a fresh game (tutorial, 4 cubes), so it's lighter than the 2026-11-26 run. A and C on 2026-11-28 share one launch, told apart by `scene`. That container had no `settings.json`, so its sky is unknown.
+
 | Date | Device | iOS | Commit | Session | Sky | Scenario | fps (cap) | busy avg ms | busy p95 ms | draws | render gpu ms | tower gpu ms | Energy impact | Thermal | Battery drop |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| | | | | | | | | | | | | | | | |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:25:36 | winter night, Christmas | A. Idle game | 30.0 (30) | 27.5 (27.2–29.7) | 27.7 (27.5–33.3) | 536 (534–645) | — | — | — | — | — |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:29:53 | winter night, Christmas | B. Home | 13.3 (11.4–15.0) (30) | 74.1 (62.4–84.5) | 75.9 (63.7–87.8) | 1897 (1894–2114) | — | — | — | — | — |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | not downloaded | winter night, Christmas | B. Home (Power Profiler, 23:51) | — | — | — | — | — | — | CPU 2.0, GPU 1.0, display 1.9 | Nominal | — (charging) |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:44:22 | winter night, Christmas | C. Dragging | 48.8 (40.0–53.2) (120) | 17.8 (16.9–20.7) | 21.0 (17.8–22.4) | 627 (597–707) | — | — | — | — | — |
+| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:17:31 | unknown | B. Home | 23.8 (15.7–30.2) (30) | 38.2 (27.8–60.3) | 51.3 (33.2–67.2) | 1110 (778–1582) | — | — | — | Nominal → Fair after ~2 min | — |
+| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:53:15 | unknown | A. Idle game (fresh game) | 30.0 (30) | 16.2 (10.9–29.7) | 17.4 (11.4–33.2) | 410 | — | — | — | Nominal | — |
+| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:53:15 | unknown | C. Dragging | 65.9 (63.6–80.3) (120) | 11.7 (11.6–11.9) | 12.6 (12.4–13.9) | 472 | — | — | — | Nominal → Fair at the drop | — |
+
+What these first rows show so far (details in #324):
+
+- **Home is the heaviest screen.** It's often below its 30 fps cap, with ~800–2100 draw calls. The Time Profiler puts most of the main thread in GDScript `_draw()` polygon redraws, plus a new vertex buffer for each polygon every frame (#314, #318).
+- **The 3D tower barely registers.** It's ~0.2% of CPU samples in A and C, which makes #313 the least urgent fix.
+- **Idle busy time steps up without more work.** In the 2026-11-28 A run, busy goes ~11 → ~18 → ~27.5 ms with flat draw calls and the same CPU sample rate, so the main thread is waiting, probably on the GPU. Still unexplained.
+- **Dragging can't reach 120 fps** and keeps the main thread ~88% busy (#315, #316).
