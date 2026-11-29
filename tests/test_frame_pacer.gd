@@ -35,8 +35,12 @@ func test_idle_fps_is_30() -> void:
 	check_eq(FramePacer.IDLE_FPS, 30, "idle fps should be 30")
 
 
-func test_active_fps_is_120() -> void:
-	check_eq(FramePacer.ACTIVE_FPS, 120, "active fps should be 120")
+func test_active_fps_is_60() -> void:
+	check_eq(FramePacer.ACTIVE_FPS, 60, "active fps should be 60 (#315)")
+
+
+func test_active_fps_is_above_idle() -> void:
+	check(FramePacer.ACTIVE_FPS > FramePacer.IDLE_FPS, "active fps should be above idle fps")
 
 
 func test_linger_is_positive() -> void:
