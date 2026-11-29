@@ -20,6 +20,8 @@ const SettingsSheet := preload("res://game/settings_sheet.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const ViewMath := preload("res://game/view_math.gd")
 const DragController := preload("res://game/drag_controller.gd")
+const FramePacer := preload("res://game/frame_pacer.gd")
+const CustomMonitors := preload("res://game/custom_monitors.gd")
 
 var main
 var frame := 0
@@ -74,6 +76,7 @@ func _process(_delta: float) -> bool:
 	elif frame == 21:
 		_check_lifecycle()
 	elif frame == 22:
+		_check_tower_rendering()
 		_check_touch_input()
 	elif frame == 23:
 		# Free the screen and give the audio thread a moment to drop its
@@ -936,6 +939,38 @@ func _check_grid_ticks() -> void:
 	if main.tower.grid_ticks_visible():
 		failures.append("turning off Grid ticks did not hide them")
 	SaveFile.remove(saves.settings_path)
+
+
+## The tower's SubViewport skips idle frames with nothing new to draw, and
+## draws again on a change or while the game is active (#313).
+func _check_tower_rendering() -> void:
+	_start_plain_game()
+	main.finish_animations()
+	var sub: SubViewport = main.tower_viewport
+	# Not added to the tree, so it registers nothing; it only reads the mode.
+	var monitors := CustomMonitors.new(main)
+	if not is_equal_approx(sub.scaling_3d_scale, main.TowerRender.RENDER_SCALE):
+		failures.append("the tower renders at scale %s" % sub.scaling_3d_scale)
+	FramePacer.reset()
+	main._update_tower_rendering(0.0)
+	main._update_tower_rendering(0.01)
+	if sub.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+		failures.append("an idle tower with nothing new still renders")
+	if monitors._tower_renders_this_frame():
+		failures.append("the renders monitor counts a skipped frame")
+	main._refresh()
+	main._update_tower_rendering(0.01)
+	if sub.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		failures.append("redrawing the blocks did not render the tower")
+	if not monitors._tower_renders_this_frame():
+		failures.append("the renders monitor missed a render")
+	main._update_tower_rendering(0.01)
+	FramePacer.mark_active()
+	main._update_tower_rendering(0.01)
+	if sub.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		failures.append("an active game did not render the tower")
+	FramePacer.reset()
+	monitors.free()
 
 
 ## The tower's bounding box is grey by day and ice blue at night, so it

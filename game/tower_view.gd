@@ -13,6 +13,7 @@ signal move_animation_finished
 signal crumble_finished
 
 const ViewMath := preload("res://game/view_math.gd")
+const TowerRender := preload("res://game/tower_render.gd")
 const CameraRig := preload("res://game/camera_rig.gd")
 const FloatingIsland := preload("res://game/floating_island.gd")
 const UI := preload("res://game/ui_style.gd")
@@ -53,7 +54,8 @@ const MAJOR_TICK_NIGHT_COLOR := Color("#8CCBE6", 0.5)
 ## and the shadows look the same from every corner.
 const SUN_PITCH_DEG := -55.0
 const SUN_YAW_FROM_VIEW_DEG := -10.0
-## Soft shadows (#23): blurred and only partly dark.
+## Soft shadows (#23): blurred and only partly dark. The blur only shows
+## where the soft-shadow filter is on (see TowerRender).
 const SHADOW_OPACITY := 0.6
 const SHADOW_BLUR := 2.5
 
@@ -193,14 +195,20 @@ var _night := 0.0
 ## The bounding box's and the ticks' line materials, each with its day and
 ## night colours: [material, day, night].
 var _night_lines: Array = []
+var _island: FloatingIsland
+## The camera rig's yaw the sun was last turned for.
+var _sun_yaw := NAN
+## Decides which frames the SubViewport draws (#313).
+var _render := TowerRender.new()
 
 
 func setup(size: Vector3i) -> void:
 	grid_size = size
 	_add_environment()
-	var island := FloatingIsland.new()
-	island.setup(size)
-	add_child(island)
+	_island = FloatingIsland.new()
+	_island.setup(size)
+	_island.changed.connect(request_render)
+	add_child(_island)
 	_add_guides()
 	_add_ticks()
 
@@ -283,16 +291,43 @@ func _process(_delta: float) -> void:
 	_follow_view()
 
 
+## Turns the sun with the view, only when the view's yaw has changed.
 func _follow_view() -> void:
-	if rig != null:
-		_sun.rotation = Vector3(
-			deg_to_rad(SUN_PITCH_DEG), rig.rotation.y + deg_to_rad(SUN_YAW_FROM_VIEW_DEG), 0
-		)
+	if rig == null or rig.rotation.y == _sun_yaw:
+		return
+	_sun_yaw = rig.rotation.y
+	_sun.rotation = Vector3(
+		deg_to_rad(SUN_PITCH_DEG), _sun_yaw + deg_to_rad(SUN_YAW_FROM_VIEW_DEG), 0
+	)
+	request_render()
+
+
+## Asks for the SubViewport to draw on the next frame (#313). Everything
+## here that changes what's on screen calls it; main.gd calls it when the
+## viewport is resized or shown.
+func request_render() -> void:
+	_render.request()
+
+
+## Whether the tower's SubViewport should draw this frame (#313), called by
+## main.gd once a frame with the frame pacer's active state (see
+## TowerRender.should_render). The island's sway and glint only move while
+## active, so an idle game holds still.
+func should_render(active: bool, delta: float) -> bool:
+	if _island != null:
+		_island.ambient_motion = active
+	var busy := is_animating() or is_crumbling() or (rig != null and rig.is_turning())
+	return _render.should_render(active, delta, TowerRender.view_of(rig), busy)
+
+
+func render_requested() -> bool:
+	return _render.is_requested()
 
 
 ## Shows or hides the grid ticks on the tower's border (#56).
 func set_grid_ticks(on: bool) -> void:
 	_ticks.visible = on
+	request_render()
 
 
 ## Lays snow on the placed cubes' tops (#168), 0 for none to 1 for winter.
@@ -300,6 +335,7 @@ func set_snow(amount: float) -> void:
 	_snow = amount
 	for node in [_solid, _behind]:
 		(node.material_override as ShaderMaterial).set_shader_parameter("snow", amount)
+	request_render()
 
 
 func snow_amount() -> float:
@@ -312,6 +348,7 @@ func set_night(amount: float) -> void:
 	_night = amount
 	for entry in _night_lines:
 		(entry[0] as StandardMaterial3D).albedo_color = (entry[1] as Color).lerp(entry[2], amount)
+	request_render()
 
 
 func night_amount() -> float:
@@ -348,6 +385,7 @@ func update_blocks(cells: Array, faded: Dictionary, behind := {}) -> void:
 	_fill(_solid, solid)
 	_fill(_faded, faint)
 	_fill(_behind, light)
+	request_render()
 
 
 ## Builds the sweep pane over `plane` (four core corners, from
@@ -389,6 +427,7 @@ func set_sweep(plane: Array, toward: Vector3i, cap_cells: Array) -> void:
 			Color(SWEEP_COLOR, SWEEP_CAP_ALPHA)
 		)
 	mesh.surface_end()
+	request_render()
 
 
 ## 0 hides the sweep plane, 1 shows it at full strength. Stays hidden once
@@ -396,6 +435,7 @@ func set_sweep(plane: Array, toward: Vector3i, cap_cells: Array) -> void:
 func set_sweep_alpha(alpha: float) -> void:
 	_sweep_material.albedo_color = Color(1, 1, 1, alpha)
 	_sweep.visible = alpha > 0.0 and not _crumbled
+	request_render()
 
 
 func _add_quad(mesh: ImmediateMesh, corners: Array, color: Color) -> void:
@@ -410,9 +450,12 @@ func show_ghost(cells: Array) -> void:
 	_build_ghost_lines(cells)
 	_ghost_fill.visible = true
 	_ghost_lines.visible = true
+	request_render()
 
 
 func hide_ghost() -> void:
+	if _ghost_fill.visible or _ghost_lines.visible:
+		request_render()
 	_ghost_fill.visible = false
 	_ghost_lines.visible = false
 
@@ -554,6 +597,7 @@ func _end_move_animation(notify: bool) -> void:
 	for node in [_landing, _clearing, _fading, _chips, _dust]:
 		node.multimesh.instance_count = 0
 	_reset_camera()
+	request_render()
 	if notify:
 		move_animation_finished.emit()
 
@@ -903,6 +947,7 @@ func clear_crumble() -> void:
 func _end_crumble(notify: bool) -> void:
 	_crumble_tween = null
 	_reset_camera()
+	request_render()
 	if notify:
 		crumble_finished.emit()
 

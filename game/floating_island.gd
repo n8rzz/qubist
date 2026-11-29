@@ -14,6 +14,13 @@ extends Node3D
 ## grass, water and bushes recolour, the ripples glint and the season's tree
 ## sways at the grass's left corner. The tree turns see-through while the
 ## camera looks past it at the tower, so it never hides cubes.
+##
+## The sway and the glint only move while `ambient_motion` is on (#313):
+## TowerView turns it off while the game is idle, so the island holds still
+## and the tower's SubViewport has nothing to redraw.
+
+## Emitted when the island repaints, so the tower knows to draw again.
+signal changed
 
 const IslandArt := preload("res://game/island_art.gd")
 const SkyView := preload("res://game/sky_view.gd")
@@ -60,6 +67,9 @@ const TREE_UNITS := 20.0
 const TREE_HIDDEN_ALPHA := 0.25
 
 var grid_size := Vector3i(6, 6, 12)
+## The sway and the glint move only while this is on. Off, they hold their
+## last pose and pick up from there when it comes back on.
+var ambient_motion := true
 
 var _tops: MeshInstance3D
 var _ripples: MeshInstance3D
@@ -73,6 +83,8 @@ var _tree_pivot := Node3D.new()
 var _trees := {}
 ## The SkyView.version the colours were last set for.
 var _painted_version := -1
+## The sway's and the glint's own clock: it only runs with ambient_motion.
+var _ambient_seconds := 0.0
 
 
 func setup(size: Vector3i) -> void:
@@ -82,18 +94,40 @@ func setup(size: Vector3i) -> void:
 	_add_props()
 	_add_tree()
 	paint()
+	advance_ambient(0.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _painted_version != SkyView.version or SkyView.is_fading():
 		paint()
-	_ripple_material.albedo_color.a = (
-		0.675 - 0.325 * cos(TAU * SkyView.seconds() / IslandArt.GLINT_SECONDS)
-	)
-	_tree_pivot.rotation.z = (
-		IslandArt.TREE_SWAY * sin(TAU * SkyView.seconds() / IslandArt.TREE_SWAY_SECONDS)
-	)
+	if ambient_motion:
+		advance_ambient(delta)
 	_fade_tree()
+
+
+## Moves the sway and the glint on by `delta` seconds of their own clock.
+func advance_ambient(delta: float) -> void:
+	_ambient_seconds += delta
+	_ripple_material.albedo_color.a = glint_alpha(_ambient_seconds)
+	_tree_pivot.rotation.z = sway_angle(_ambient_seconds)
+
+
+## The ripples' alpha, `t` seconds into the glint.
+static func glint_alpha(t: float) -> float:
+	return 0.675 - 0.325 * cos(TAU * t / IslandArt.GLINT_SECONDS)
+
+
+## The tree's lean, `t` seconds into the sway.
+static func sway_angle(t: float) -> float:
+	return IslandArt.TREE_SWAY * sin(TAU * t / IslandArt.TREE_SWAY_SECONDS)
+
+
+func tree_sway() -> float:
+	return _tree_pivot.rotation.z
+
+
+func ripple_alpha() -> float:
+	return _ripple_material.albedo_color.a
 
 
 ## Recolours everything for the current season.
@@ -119,6 +153,7 @@ func paint() -> void:
 		var tree: Node3D = _trees[key]
 		tree.visible = weights.get(key, 0.0) > 0.0
 		tree.set_meta("weight", weights.get(key, 0.0))
+	changed.emit()
 
 
 ## Half the grass's width and depth, in world units.

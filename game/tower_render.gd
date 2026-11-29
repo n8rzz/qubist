@@ -1,0 +1,88 @@
+extends RefCounted
+## When the tower's SubViewport draws, and how much each draw costs (#313).
+##
+## The tower only changes when the player does something, an animation
+## runs, the camera moves or the sky changes, so most idle frames would
+## draw the same picture again. TowerView asks request() whenever it changes
+## what's on screen, and main.gd sets the SubViewport's update mode from
+## should_render() once a frame.
+
+# Render cost knobs, applied to the SubViewport by apply_quality(). Compare
+# them on device before changing them.
+## The 3D scene renders at this fraction of the SubViewport's size and is
+## scaled up to fill it. 1.0 is full native resolution.
+const RENDER_SCALE := 0.75
+const MSAA := Viewport.MSAA_2X
+## The directional shadow atlas's size in pixels, or -1 to keep the
+## project's setting (the engine defaults to 2048 on mobile, 4096 on desktop).
+const SHADOW_ATLAS_SIZE := -1
+## A RenderingServer.ShadowQuality for the directional shadow's filter, or -1
+## to keep the project's setting (the engine defaults to hard shadows on
+## mobile and soft low on desktop).
+const SHADOW_FILTER_QUALITY := -1
+## While the game is idle and nothing has changed, the tower still draws
+## this often, as a safety net for a change that forgot to call request().
+## 0 turns it off.
+const IDLE_REFRESH_SECONDS := 1.0
+
+## Something changed since the last draw.
+var _requested := true
+var _since_draw := 0.0
+## The camera as should_render() last saw it, to tell when it moved.
+var _seen_view: Array = []
+
+
+## Applies the render cost knobs to the SubViewport the tower draws into.
+## The shadow settings are global to the renderer.
+static func apply_quality(sub: SubViewport) -> void:
+	sub.msaa_3d = MSAA
+	sub.scaling_3d_scale = RENDER_SCALE
+	if SHADOW_ATLAS_SIZE > 0:
+		RenderingServer.directional_shadow_atlas_set_size(
+			SHADOW_ATLAS_SIZE,
+			ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits")
+		)
+	if SHADOW_FILTER_QUALITY >= 0:
+		RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER_QUALITY)
+
+
+## Asks for a draw on the next frame.
+func request() -> void:
+	_requested = true
+
+
+func is_requested() -> bool:
+	return _requested
+
+
+## Whether to draw this frame, `delta` seconds after the last call. Draws
+## every frame while `active` (the frame pacer's active state) or `busy` (an
+## animation or a turn is running); otherwise only after request(), when
+## `view` (what the camera sees from) differs from last time, or every
+## IDLE_REFRESH_SECONDS.
+func should_render(active: bool, delta: float, view: Array, busy := false) -> bool:
+	_since_draw += delta
+	var moved := view != _seen_view
+	_seen_view = view
+	var want := (
+		active
+		or busy
+		or _requested
+		or moved
+		or (IDLE_REFRESH_SECONDS > 0.0 and _since_draw >= IDLE_REFRESH_SECONDS)
+	)
+	if want:
+		_requested = false
+		_since_draw = 0.0
+	return want
+
+
+## What `rig`'s camera sees from: the rig's turn and height, the zoom and the
+## shake offsets. Empty without a rig.
+static func view_of(rig: Node3D) -> Array:
+	if rig == null:
+		return []
+	var camera: Camera3D = rig.camera
+	return [
+		rig.rotation, rig.position, camera.position, camera.size, camera.h_offset, camera.v_offset
+	]

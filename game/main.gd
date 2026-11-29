@@ -32,6 +32,7 @@ const HintToast := preload("res://game/hint_toast.gd")
 const Analytics := preload("res://core/analytics.gd")
 const ErrorReporter := preload("res://game/error_reporter.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
+const TowerRender := preload("res://game/tower_render.gd")
 const PerfMonitor := preload("res://game/perf_monitor.gd")
 const CustomMonitors := preload("res://game/custom_monitors.gd")
 const PerfCounters := preload("res://game/perf_counters.gd")
@@ -96,6 +97,8 @@ var shown_score: int:
 
 var tower: TowerView
 var viewport_box: SubViewportContainer
+## The SubViewport the tower draws into, under viewport_box.
+var tower_viewport: SubViewport
 ## Petals, leaves, snow and fireflies over the tower (#168).
 var weather: SkyWeather
 var score_label: Label
@@ -287,6 +290,22 @@ func _process(delta: float) -> void:
 	if drag.is_dragging() or tower.is_animating() or tower.rig.is_turning() or SkyView.is_fading():
 		FramePacer.mark_active()
 	FramePacer.update()
+	_update_tower_rendering(delta)
+
+
+## Lets the tower's SubViewport draw only on the frames that need it (#313):
+## every frame while the frame pacer is active, otherwise only when the tower
+## asks (see TowerView.should_render). The custom monitors count renders
+## from the update mode set here.
+func _update_tower_rendering(delta: float) -> void:
+	var active := FramePacer.current_target() == FramePacer.ACTIVE_FPS
+	var mode := (
+		SubViewport.UPDATE_WHEN_VISIBLE
+		if tower.should_render(active, delta)
+		else SubViewport.UPDATE_DISABLED
+	)
+	if tower_viewport.render_target_update_mode != mode:
+		tower_viewport.render_target_update_mode = mode
 
 
 ## Follows the clock when Settings says the sky follows the day, but never
@@ -969,12 +988,16 @@ func _build_tower_area() -> Control:
 
 	var sub := SubViewport.new()
 	sub.own_world_3d = true
-	sub.msaa_3d = Viewport.MSAA_4X
 	sub.transparent_bg = true
+	TowerRender.apply_quality(sub)
 	viewport_box.add_child(sub)
+	tower_viewport = sub
 	tower = TowerView.new()
 	sub.add_child(tower)
 	tower.setup(config.grid_size)
+	# A resized or reshown viewport needs a fresh frame even when idle.
+	sub.size_changed.connect(tower.request_render)
+	viewport_box.visibility_changed.connect(tower.request_render)
 	_apply_setting("grid_ticks")
 	tower.rig.view_changed.connect(func(_step): _refresh())
 	tower.move_animation_finished.connect(_on_move_animation_finished)
