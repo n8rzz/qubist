@@ -11,6 +11,9 @@ extends Node
 ## F3, or a three-finger tap, shows or hides a small overlay with the latest
 ## numbers. See docs/performance.md for how to use the log.
 
+## Every frame's sample, after it is filed: the benchmark (#326) listens.
+signal sampled(scene: String, values: Dictionary)
+
 const PerfWindow := preload("res://game/perf_window.gd")
 
 const WINDOW_SECONDS := 5.0
@@ -77,7 +80,10 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
-	record(str(scene_name.call()), sample(delta))
+	var scene := str(scene_name.call())
+	var values := sample(delta)
+	record(scene, values)
+	sampled.emit(scene, values)
 	_window_left -= delta
 	if _window_left <= 0.0:
 		_window_left = WINDOW_SECONDS

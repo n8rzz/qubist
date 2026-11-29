@@ -70,6 +70,14 @@ jobs:
           set -o pipefail
           timeout 120 ./godot --headless --path . --script res://tests/smoke_loading.gd 2>&1 | tee loading-output.txt
 
+      # Every phase of the debug benchmark scene (#326), on short timings: a
+      # check that it still loads, finishes and gives the game back. Timings
+      # aren't checked; CI machines vary too much.
+      - name: Smoke test the benchmark scene
+        run: |
+          set -o pipefail
+          timeout 120 ./godot --headless --path . --script res://tests/smoke_bench.gd 2>&1 | tee bench-output.txt
+
       - name: Collect the output
         if: always()
         run: |
@@ -97,7 +105,7 @@ jobs:
           # tests/test_suite_runner.gd can check the runner fails a test on a
           # script error. Drop those deliberate errors (the SCRIPT ERROR line
           # and the "at:" line under it). Everything else still counts.
-          cat test-filtered.txt smoke-output.txt loading-output.txt 2>/dev/null | awk '
+          cat test-filtered.txt smoke-output.txt loading-output.txt bench-output.txt 2>/dev/null | awk '
             /SCRIPT ERROR/ { held = $0; next }
             held != "" {
               if ($0 !~ /res:\/\/tests\/fixtures\//) { print held; print }

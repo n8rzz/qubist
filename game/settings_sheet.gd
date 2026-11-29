@@ -19,6 +19,8 @@ signal tutorial_pressed
 ## The skip button under the music was pressed (#166).
 signal next_track_pressed
 signal home_pressed
+## Debug builds only (#326).
+signal benchmark_pressed
 ## A switch was flipped by the player. `key` is a Settings field name.
 signal setting_toggled(key: String, on: bool)
 ## A volume slider was moved by the player. `key` is a Settings field name;
@@ -74,6 +76,8 @@ var tutorial_button: Button
 var tips_button: Button
 var analytics_button: Button
 var home_button: Button
+## Settings › Debug › Run benchmark; null in release builds (#326).
+var benchmark_button: Button
 
 ## Settings key -> its switch row.
 var _switches := {}
@@ -190,6 +194,17 @@ func _init() -> void:
 	home_button = _link_row(game, "Home", "home")
 	home_button.tooltip_text = "Back to the home screen; your game is saved"
 	home_button.pressed.connect(func(): home_pressed.emit())
+
+	# Release builds never build this card (#326).
+	if OS.is_debug_build():
+		var debug := _card(column, "DEBUG")
+		benchmark_button = _link_row(debug, "Run benchmark", "stats")
+		benchmark_button.tooltip_text = "Plays a fixed worst case for a minute and logs the numbers"
+		benchmark_button.pressed.connect(
+			func():
+				close_sheet()
+				benchmark_pressed.emit()
+		)
 
 	_update_dividers()
 	resized.connect(_fit_scroll)
