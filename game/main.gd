@@ -1130,14 +1130,7 @@ func _build_controls() -> Control:
 	slice_slider.step = 1
 	slice_slider.focus_mode = Control.FOCUS_NONE
 	slice_slider.custom_minimum_size.y = 40
-	var grabber := UI.knob_texture(26)
-	slice_slider.add_theme_icon_override("grabber", grabber)
-	slice_slider.add_theme_icon_override("grabber_highlight", grabber)
-	slice_slider.add_theme_stylebox_override("slider", UI.slider_track(UI.SLIDER_RAIL))
-	slice_slider.add_theme_stylebox_override("grabber_area", UI.slider_track(UI.SKY_ACCENT))
-	slice_slider.add_theme_stylebox_override(
-		"grabber_area_highlight", UI.slider_track(UI.SKY_ACCENT)
-	)
+	UI.style_slider(slice_slider, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
 	slice_slider.value_changed.connect(
 		func(v: float):
 			_set_slice_depth(int(v))
