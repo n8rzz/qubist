@@ -30,9 +30,21 @@ var host
 ## Where the piece may snap: null for any legal spot, or a list of origins
 ## (the tutorial's target, #29). An empty list lets it snap nowhere.
 var allowed_origins = null
+## Times the cached snap centers were projected to the screen: once per drag,
+## plus once each time the camera moved mid-drag. For the tests.
+var projections := 0
 var _index := -1
 var _has_target := false
 var _target := Vector3i.ZERO
+## The dragged piece's legal origins (before `allowed_origins`) and their
+## piece centers in world space, worked out once in start(): the grid can't
+## change during a drag (#316).
+var _legal: Array[Vector3i] = []
+var _centers := PackedVector3Array()
+## `_centers` projected into the tower viewport, and the camera state they
+## were projected with. Projected again only when that state changes.
+var _points := PackedVector2Array()
+var _points_view: Array = []
 
 
 func _init(screen) -> void:
@@ -48,6 +60,7 @@ func start(index: int, finger: Vector2) -> void:
 	host.drag_preview.set_piece(host.game.tray[index], host.tower.rig.view_step())
 	host.drag_preview.visible = true
 	host.tray_previews[index].modulate.a = 0.25
+	_cache_snaps(host.game.tray[index])
 	update(finger)
 
 
@@ -61,7 +74,7 @@ func update(finger: Vector2) -> void:
 	var found := false
 	var origin := Vector3i.ZERO
 	if over_tower:
-		var snap: Array = _find_snap(host.game.tray[_index], lifted - rect.position)
+		var snap: Array = _find_snap(lifted - rect.position)
 		found = snap[0]
 		origin = snap[1]
 
@@ -95,6 +108,10 @@ func clear() -> void:
 		host.tray_previews[_index].modulate.a = 1.0
 	_index = -1
 	_has_target = false
+	_legal.clear()
+	_centers.clear()
+	_points.clear()
+	_points_view = []
 	if host.drag_preview != null:
 		host.drag_preview.visible = false
 	if host.tower != null:
@@ -127,11 +144,7 @@ func fade_occluders(faded: Dictionary, filled: Array) -> void:
 
 ## The legal origins the piece may snap to, after `allowed_origins`.
 func snap_origins(piece) -> Array[Vector3i]:
-	var started := Time.get_ticks_usec() if PerfCounters.enabled else 0
-	var legal := Rules.legal_positions(host.game.grid, piece)
-	if PerfCounters.enabled:
-		PerfCounters.set_value(PerfCounters.SNAP_SEARCH_USEC, Time.get_ticks_usec() - started)
-		PerfCounters.bump(PerfCounters.SNAP_SEARCHES)
+	var legal := _legal_positions(piece)
 	if allowed_origins == null:
 		return legal
 	var out: Array[Vector3i] = []
@@ -141,19 +154,69 @@ func snap_origins(piece) -> Array[Vector3i]:
 	return out
 
 
+## Rules.legal_positions, timed and counted for the snap monitors.
+func _legal_positions(piece) -> Array[Vector3i]:
+	var started := Time.get_ticks_usec() if PerfCounters.enabled else 0
+	var legal := Rules.legal_positions(host.game.grid, piece)
+	if PerfCounters.enabled:
+		PerfCounters.set_value(PerfCounters.SNAP_SEARCH_USEC, Time.get_ticks_usec() - started)
+		PerfCounters.bump(PerfCounters.SNAP_SEARCHES)
+	return legal
+
+
+## Works out where `piece` may go and each spot's piece center, for the
+## whole drag. The screen points are projected on the first search.
+func _cache_snaps(piece) -> void:
+	_legal = _legal_positions(piece)
+	_centers.resize(_legal.size())
+	for i in range(_legal.size()):
+		_centers[i] = ViewMath.cells_center(piece.cells_at(_legal[i]), host.config.grid_size)
+	_points.clear()
+	_points_view = []
+
+
+## What the tower's projection depends on: the camera's transform (with the
+## shake offsets), its projection (zoom) and the viewport size. Changes while
+## the view turns, zooms or shakes.
+func _view_state() -> Array:
+	var tower = host.tower
+	var camera = tower.rig.camera
+	return [
+		camera.get_camera_transform(),
+		camera.get_camera_projection(),
+		tower.get_viewport().get_visible_rect().size,
+	]
+
+
+## Projects the cached centers again if the camera moved since the last time.
+func _update_points() -> void:
+	var view := _view_state()
+	if view == _points_view and _points.size() == _centers.size():
+		return
+	_points_view = view
+	_points.resize(_centers.size())
+	for i in range(_centers.size()):
+		_points[i] = host.tower.project_point(_centers[i])
+	projections += 1
+
+
 ## Nearest legal origin whose piece center projects within SNAP_RADIUS of
 ## `point` (in the tower viewport). Returns [found: bool, origin: Vector3i].
-func _find_snap(piece, point: Vector2) -> Array:
+## Uses the spots cached in start().
+func _find_snap(point: Vector2) -> Array:
+	_update_points()
 	var best_distance := SNAP_RADIUS
 	var best := Vector3i.ZERO
 	var found := false
-	var origins := snap_origins(piece)
-	PerfCounters.set_value(PerfCounters.SNAP_ORIGINS, origins.size())
-	for origin in origins:
-		var center := ViewMath.cells_center(piece.cells_at(origin), host.config.grid_size)
-		var d: float = host.tower.project_point(center).distance_to(point)
+	var count := 0
+	for i in range(_legal.size()):
+		if allowed_origins != null and not _legal[i] in allowed_origins:
+			continue
+		count += 1
+		var d: float = _points[i].distance_to(point)
 		if d < best_distance:
 			best_distance = d
-			best = origin
+			best = _legal[i]
 			found = true
+	PerfCounters.set_value(PerfCounters.SNAP_ORIGINS, count)
 	return [found, best]
