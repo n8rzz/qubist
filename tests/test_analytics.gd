@@ -103,3 +103,45 @@ func test_error_reporter_forwards_logged_errors() -> void:
 		check(errors[0][0].begins_with("analytics test error"), errors[0][0])
 		check_eq(errors[0][1].file, "test_analytics.gd", "file")
 		check_eq(errors[0][1].kind, "engine", "push_error is not a script error")
+
+
+## Logs one error straight into `error_log`, as the engine would.
+func _log_one(error_log: ErrorReporter.ErrorLog, i: int) -> void:
+	error_log._log_error(
+		"f", "res://x.gd", i, "code", "error %d" % i, false, Logger.ERROR_TYPE_ERROR, []
+	)
+
+
+## An empty log hands back nothing without taking the lock; a logged error
+## sets the flag, and taking it clears the flag (#319).
+func test_error_log_only_takes_when_something_is_queued() -> void:
+	var error_log := ErrorReporter.ErrorLog.new()
+	check(not error_log.has_pending(), "a new log has nothing pending")
+	check(error_log.take().is_empty(), "nothing to take")
+	_log_one(error_log, 1)
+	check(error_log.has_pending(), "a logged error is pending")
+	var taken := error_log.take()
+	check_eq(taken.size(), 1, "the error is taken")
+	check(not error_log.has_pending(), "taking clears the flag")
+	check(error_log.take().is_empty(), "nothing left")
+	# A warning queues nothing and sets nothing.
+	error_log._log_error("f", "x.gd", 1, "c", "w", false, Logger.ERROR_TYPE_WARNING, [])
+	check(not error_log.has_pending(), "a warning is not pending")
+
+
+## Errors logged from another thread all reach the main thread's take().
+func test_error_log_keeps_errors_from_other_threads() -> void:
+	var error_log := ErrorReporter.ErrorLog.new()
+	var thread := Thread.new()
+	thread.start(
+		func() -> void:
+			for i in 20:
+				_log_one(error_log, i)
+	)
+	var taken: Array = []
+	while thread.is_alive():
+		taken.append_array(error_log.take())
+	thread.wait_to_finish()
+	taken.append_array(error_log.take())
+	check_eq(taken.size(), 20, "every error from the other thread")
+	check(not error_log.has_pending(), "nothing pending once taken")
