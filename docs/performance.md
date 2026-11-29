@@ -86,18 +86,20 @@ Record the sky's season and time of day too: winter nights and fall mornings dra
 
 ### Desktop benchmark
 
-On a MacBook Pro 16" 2019 (i9-9880H), Godot 4.7.2, before any of #313–#320. Times are averages in microseconds.
+On a MacBook Pro 16" 2019 (i9-9880H), Godot 4.7.2, before any of #313–#320. Times are averages in microseconds. The second column is a re-run on 2026-11-28 at `89027e8`, still before any of the fixes, and shows how much two runs on the same machine can differ.
 
-| Case | avg µs |
-| --- | ---: |
-| Sky backdrop draw, per view (16 season × time views) | 600–1800 (winter night the most) |
-| Sky backdrop draw, crossfade / Christmas | ~2150 / ~1500 |
-| Sky weather draw, per view | 70–550 |
-| Sky weather draw, crossfade | ~930 |
-| Home art draw, building | ~1650 |
-| Island `_process`, steady / crossfade | ~15 / ~175 |
-| `Rules.legal_positions`, one piece, empty / mid-game tower | ~2700 / ~2100 |
-| Game screen `_process`, Home / idle game | ~550 / ~540 |
+| Case | avg µs | 2026-11-28, `89027e8` |
+| --- | ---: | ---: |
+| Sky backdrop draw, per view (16 season × time views) | 600–1800 (winter night the most) | 400–1620 (winter night the most) |
+| Sky backdrop draw, crossfade / Christmas | ~2150 / ~1500 | ~1480 / ~1260 |
+| Sky weather draw, per view | 70–550 | 70–900 (fall sunrise ~1520, from one 128 ms spike) |
+| Sky weather draw, crossfade | ~930 | ~690 |
+| Home art draw, building | ~1650 | ~2400 (p95 ~6000) |
+| Island `_process`, steady / crossfade | ~15 / ~175 | ~10 / ~165 |
+| `Rules.legal_positions`, one piece, empty / mid-game tower | ~2700 / ~2100 | ~3200 / ~2330 |
+| Game screen `_process`, Home / idle game | ~550 / ~540 | ~400 / ~390 |
+
+Rules speed from the bot simulator on the same run (`tools/simulate.gd -- --games=5 --bots=random,mixed`, seed 1): random bot 5 games in 2.2 s (~4.7 ms per move), mixed bot 5 games in 9.8 s (~8 ms per move). Most of a move is `Rules.legal_positions`, so this is a quick before/after check for #316. Leave out the greedy bot for timing, since its games run much longer.
 
 The snap search stands out. A drag runs it on every touch-move, so on a phone dragging can cost several milliseconds per touch event (#316).
 
