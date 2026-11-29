@@ -22,6 +22,7 @@ const ViewMath := preload("res://game/view_math.gd")
 const DragController := preload("res://game/drag_controller.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
 const CustomMonitors := preload("res://game/custom_monitors.gd")
+const IdleLabelsCheck := preload("res://tests/support/idle_labels_check.gd")
 
 var main
 var frame := 0
@@ -77,6 +78,7 @@ func _process(_delta: float) -> bool:
 		_check_lifecycle()
 	elif frame == 22:
 		_check_tower_rendering()
+		IdleLabelsCheck.run(main, failures)
 		_check_touch_input()
 	elif frame == 23:
 		# Free the screen and give the audio thread a moment to drop its

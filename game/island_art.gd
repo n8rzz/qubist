@@ -73,6 +73,9 @@ const GLINT_SECONDS := 2.6
 
 ## Cells to draw, as core Vector3i(x, y, h) with h in .z.
 var cells: Array = []
+## The sky as the art was last drawn for (see sky_key), so a still sky
+## skips the redraw (#319).
+var _drawn_sky: Array = []
 
 
 func _init() -> void:
@@ -86,8 +89,28 @@ func _notification(what: int) -> void:
 		queue_redraw()
 	elif what == NOTIFICATION_INTERNAL_PROCESS and is_visible_in_tree():
 		# The tree sways, the water glints and the season can change.
-		self_modulate = SkyView.tint()
-		queue_redraw()
+		follow_sky()
+
+
+## Takes on the sky's light, and redraws when the sky has moved on since the
+## last redraw. Returns whether it asked for one.
+func follow_sky() -> bool:
+	var tint := SkyView.tint()
+	if self_modulate != tint:
+		self_modulate = tint
+	var sky := sky_key()
+	if sky == _drawn_sky:
+		return false
+	_drawn_sky = sky
+	queue_redraw()
+	return true
+
+
+## What the island's look depends on in the sky: the animation clock (the
+## sway and glint; it stops under Reduce Motion), the view shown and how far
+## a crossfade to it has got.
+static func sky_key() -> Array:
+	return [SkyView.seconds(), SkyView.version, SkyView.blend()]
 
 
 func set_cells(next: Array) -> void:
