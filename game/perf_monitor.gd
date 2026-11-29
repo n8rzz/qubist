@@ -188,6 +188,12 @@ func _on_frame_drawn() -> void:
 
 
 func _renders(viewport: Viewport) -> bool:
+	# The tower skips frames when nothing changed (#313); those cost nothing.
+	if (
+		viewport is SubViewport
+		and (viewport as SubViewport).render_target_update_mode == SubViewport.UPDATE_DISABLED
+	):
+		return false
 	var parent := viewport.get_parent()
 	return not (parent is CanvasItem and not (parent as CanvasItem).is_visible_in_tree())
 
