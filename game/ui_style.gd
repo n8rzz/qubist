@@ -31,6 +31,9 @@ const TRAY_CARD := Palette.TRAY_CARD
 const SAFE_TOP := 54
 const SAFE_BOTTOM := 34
 const SIDE_MARGIN := 16
+## The top bar's height on every screen, so its buttons don't move between
+## them (#333).
+const HEADER_HEIGHT := 56
 
 static var _fonts := {}
 

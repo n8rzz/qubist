@@ -324,6 +324,18 @@ func _check_layout() -> void:
 	var screen_mid: float = main.get_global_rect().get_center().x
 	if absf(score_mid - screen_mid) > 1.0:
 		failures.append("score is off center: %.1f vs %.1f" % [score_mid, screen_mid])
+	# The top-bar buttons sit in the same spots on Home and in the game (#333).
+	var pairs := [
+		[main.home.settings_button, main.settings_button, "Settings"],
+		[main.home.stats_button, main.home_button, "Stats/Home"],
+	]
+	for pair in pairs:
+		var home_rect: Rect2 = pair[0].get_global_rect()
+		var game_rect: Rect2 = pair[1].get_global_rect()
+		if not home_rect.position.is_equal_approx(game_rect.position):
+			failures.append(
+				"%s moves between Home and the game: %s vs %s" % [pair[2], home_rect, game_rect]
+			)
 
 
 func _open_short_sheet() -> void:

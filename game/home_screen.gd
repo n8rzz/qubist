@@ -24,7 +24,6 @@ const ACCENT_SHADOW := Palette.ACCENT_LEDGE
 const CARD_SHADOW := Palette.CARD_SHADOW
 const CROWN := Palette.CROWN
 const CROWN_EDGE := Palette.CROWN_EDGE
-const SIDE_MARGIN := 20
 const GAP := 16
 
 ## The stack shown on the island when there's no game to continue and
@@ -65,8 +64,8 @@ func _init() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", SIDE_MARGIN)
-	margin.add_theme_constant_override("margin_right", SIDE_MARGIN)
+	margin.add_theme_constant_override("margin_left", UI.SIDE_MARGIN)
+	margin.add_theme_constant_override("margin_right", UI.SIDE_MARGIN)
 	margin.add_theme_constant_override("margin_top", UI.SAFE_TOP)
 	margin.add_theme_constant_override("margin_bottom", UI.SAFE_BOTTOM)
 	add_child(margin)
@@ -76,7 +75,8 @@ func _init() -> void:
 	margin.add_child(column)
 
 	var bar := HBoxContainer.new()
-	bar.custom_minimum_size.y = 44
+	# Same margins and height as the game's header, so Settings stays put (#333).
+	bar.custom_minimum_size.y = UI.HEADER_HEIGHT
 	stats_button = SkyView.by_night(UI.icon_button("stats", "Stats")) as IconButton
 	stats_button.pressed.connect(func(): stats_pressed.emit())
 	bar.add_child(stats_button)
