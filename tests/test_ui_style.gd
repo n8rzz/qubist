@@ -10,6 +10,30 @@ func test_icon_button_is_not_stretched_by_a_taller_row() -> void:
 	b.free()
 
 
+## The 24-unit grid every line icon is drawn on (#246).
+func test_icon_grid_puts_the_grid_corner_to_corner_in_a_24_point_box() -> void:
+	var grid := UI.icon_grid(Rect2(10, 10, 24, 24))
+	check_eq(grid.get_scale(), Vector2.ONE, "24 points over 24 units")
+	check_eq(grid * Vector2(0, 0), Vector2(10, 10), "the grid's corner is the box's")
+	check_eq(grid * Vector2(12, 12), Vector2(22, 22), "and its middle the box's middle")
+	check_eq(grid * Vector2(24, 24), Vector2(34, 34))
+
+
+func test_icon_grid_scales_the_grid_onto_a_smaller_box() -> void:
+	var grid := UI.icon_grid(Rect2(0, 0, 20, 20))
+	check(is_equal_approx(grid.get_scale().x, 20.0 / 24.0), "20 points over 24 units")
+	check((grid * Vector2(12, 12)).is_equal_approx(Vector2(10, 10)), "still centered")
+	check((grid * Vector2(24, 12)).is_equal_approx(Vector2(20, 10)), "20 points wide")
+
+
+## The icons keep their shape in a box that isn't square, so a caller can hand
+## draw_icon() a whole control's rect.
+func test_icon_grid_stays_square_in_a_taller_box() -> void:
+	var grid := UI.icon_grid(Rect2(0, 0, 24, 48))
+	check_eq(grid.get_scale(), Vector2.ONE, "the shorter side sets the scale")
+	check_eq(grid * Vector2(12, 12), Vector2(12, 24), "centered either way")
+
+
 func test_format_number_leaves_small_numbers_alone() -> void:
 	check_eq(UI.format_number(0), "0")
 	check_eq(UI.format_number(7), "7")

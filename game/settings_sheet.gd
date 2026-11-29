@@ -660,10 +660,11 @@ class Switch:
 		draw_circle(knob, 13.0, Color.WHITE, true, -1.0, true)
 
 
-## A stroked line icon from the Settings design, drawn on a 24-unit grid and
-## centered in its box at 20 points.
+## One of UI.draw_icon()'s line icons, centered in its box at 20 points.
 class Icon:
 	extends Control
+
+	const SIDE := 20.0
 
 	var kind: String
 	var color: Color
@@ -674,117 +675,6 @@ class Icon:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var s := 20.0 / 24.0
-		var o := (size - Vector2(20, 20)) * 0.5
-		var w := 2.0
-		var pts := func(list: Array) -> PackedVector2Array:
-			var out := PackedVector2Array()
-			for p in list:
-				out.append(o + p * s)
-			return out
-		var line := func(list: Array) -> void: draw_polyline(pts.call(list), color, w, true)
-		var arc := func(center: Vector2, radius: float, from: float, to: float) -> void:
-			draw_arc(o + center * s, radius * s, from, to, 24, color, w, true)
-		match kind:
-			"music":
-				line.call([Vector2(9, 18), Vector2(9, 6), Vector2(19, 4), Vector2(19, 16)])
-				arc.call(Vector2(6.5, 18), 2.5, 0.0, TAU)
-				arc.call(Vector2(16.5, 16), 2.5, 0.0, TAU)
-			"sound":
-				line.call(
-					[
-						Vector2(4, 10),
-						Vector2(4, 14),
-						Vector2(8, 14),
-						Vector2(13, 18),
-						Vector2(13, 6),
-						Vector2(8, 10),
-						Vector2(4, 10)
-					]
-				)
-				arc.call(Vector2(13.85, 12), 4.0, -0.85, 0.85)
-				arc.call(Vector2(13.9, 12), 7.5, -0.82, 0.82)
-			"haptics":
-				var r := 2.0
-				arc.call(Vector2(10, 5), r, PI, PI * 1.5)
-				arc.call(Vector2(14, 5), r, PI * 1.5, TAU)
-				arc.call(Vector2(14, 19), r, 0.0, PI * 0.5)
-				arc.call(Vector2(10, 19), r, PI * 0.5, PI)
-				line.call([Vector2(10, 3), Vector2(14, 3)])
-				line.call([Vector2(16, 5), Vector2(16, 19)])
-				line.call([Vector2(14, 21), Vector2(10, 21)])
-				line.call([Vector2(8, 19), Vector2(8, 5)])
-				line.call([Vector2(4, 8), Vector2(4, 16)])
-				line.call([Vector2(20, 8), Vector2(20, 16)])
-			"stats":
-				line.call([Vector2(5, 20), Vector2(5, 10)])
-				line.call([Vector2(12, 20), Vector2(12, 4)])
-				line.call([Vector2(19, 20), Vector2(19, 13)])
-			"replay":
-				arc.call(Vector2(12, 12), 8.0, PI, -2.4)
-				line.call([Vector2(4, 4), Vector2(4, 9), Vector2(9, 9)])
-				line.call(
-					[Vector2(10.5, 9.5), Vector2(14.5, 12), Vector2(10.5, 14.5), Vector2(10.5, 9.5)]
-				)
-			"home":
-				line.call([Vector2(4, 11), Vector2(12, 4), Vector2(20, 11)])
-				line.call([Vector2(6, 9.5), Vector2(6, 20), Vector2(18, 20), Vector2(18, 9.5)])
-			"tip":
-				arc.call(Vector2(12, 10), 6.0, PI * 0.75, PI * 2.25)
-				line.call(
-					[
-						Vector2(7.8, 14.2),
-						Vector2(9.5, 16),
-						Vector2(9.5, 17.5),
-						Vector2(14.5, 17.5),
-						Vector2(14.5, 16),
-						Vector2(16.2, 14.2)
-					]
-				)
-				line.call([Vector2(10, 20.5), Vector2(14, 20.5)])
-			"share":
-				line.call(
-					[
-						Vector2(8, 10),
-						Vector2(5, 10),
-						Vector2(5, 20),
-						Vector2(19, 20),
-						Vector2(19, 10),
-						Vector2(16, 10)
-					]
-				)
-				line.call([Vector2(12, 15), Vector2(12, 3)])
-				line.call([Vector2(8, 7), Vector2(12, 3), Vector2(16, 7)])
-			"grid":
-				line.call([Vector2(4, 4), Vector2(4, 20), Vector2(20, 20)])
-				for t in [8.0, 12.0, 16.0]:
-					var tick := 5.0 if t == 12.0 else 3.0
-					line.call([Vector2(t, 20), Vector2(t, 20 - tick)])
-					line.call([Vector2(4, t), Vector2(4 + tick, t)])
-			"chevron":
-				line.call([Vector2(9, 5), Vector2(16, 12), Vector2(9, 19)])
-			"tree":
-				# A Christmas tree: two tiers, a trunk and a star.
-				line.call(
-					[
-						Vector2(12, 6),
-						Vector2(7, 12),
-						Vector2(9.5, 12),
-						Vector2(5, 18),
-						Vector2(19, 18),
-						Vector2(14.5, 12),
-						Vector2(17, 12),
-						Vector2(12, 6)
-					]
-				)
-				line.call([Vector2(12, 18), Vector2(12, 21)])
-				line.call([Vector2(12, 1.5), Vector2(12, 4)])
-				line.call([Vector2(10.8, 2.75), Vector2(13.2, 2.75)])
-			"sky":
-				# A sun half over the horizon, with three rays.
-				arc.call(Vector2(12, 16), 5.0, PI, TAU)
-				line.call([Vector2(3, 16), Vector2(21, 16)])
-				line.call([Vector2(6, 20), Vector2(18, 20)])
-				line.call([Vector2(12, 4), Vector2(12, 7)])
-				line.call([Vector2(4.8, 8.8), Vector2(6.9, 10.9)])
-				line.call([Vector2(19.2, 8.8), Vector2(17.1, 10.9)])
+		UI.draw_icon(
+			self, kind, Rect2((size - Vector2(SIDE, SIDE)) * 0.5, Vector2(SIDE, SIDE)), color
+		)
