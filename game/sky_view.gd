@@ -19,6 +19,9 @@ const CROSSFADE_SECONDS := 3.0
 ## How often, in seconds, a sky that follows the day checks the clock for a
 ## new season or time of day (#168).
 const CLOCK_CHECK_SECONDS := 30.0
+## How many sky_color() and island_color() results to keep per view (#318):
+## more than the backdrop's stops and clouds and the island's colours.
+const MIXED_CACHE_SIZE := 64
 
 ## Sky gradients, top to bottom, as [stop, colour] pairs.
 const GRADIENTS := Palette.SKY_GRADIENTS
@@ -178,6 +181,31 @@ static var _clock_check_in := CLOCK_CHECK_SECONDS
 static var _sky_night := -1.0
 static var _sky_light_text := -1.0
 
+## Caches for the helpers the sky, weather and island call many times a
+## frame (#318). The layers and mixed colours below hold for the `version`
+## and blend() they were worked out at; _refresh() works them out again when
+## either changes, so at most once per frame while a crossfade runs and only
+## on a change otherwise. Every change of view goes through show(), which
+## bumps `version`.
+static var _cache_version := -1
+static var _cache_blend := -1.0
+static var _layers: Array[Layer] = []
+static var _night_amount := 0.0
+static var _light_text_amount := 0.0
+static var _snow_amount := 0.0
+static var _tint := UI.CLEAR
+static var _cloud_color := UI.CLEAR
+static var _cloud_opacity := 0.0
+## sky_color() and island_color() by their argument, filled as they're asked.
+static var _sky_colors := {}
+static var _island_colors := {}
+## FEATURES as {season: {time: read-only Array[String]}}, and what an
+## unknown view shows. They never change.
+static var _features := _features_by_view()
+static var _no_features := _read_only_strings([])
+## gradient_stops(), which never changes.
+static var _gradient_stops := _all_gradient_stops()
+
 
 ## Starts the sky for a screen (#205): Reduce Motion from the device, and the
 ## view `settings` asks for, shown at once. follow_clock() then keeps it in
@@ -274,19 +302,77 @@ class Layer:
 
 
 ## The views to draw, with weights adding to 1: the outgoing one first, while
-## a crossfade runs.
+## a crossfade runs. The array is shared and read-only, and its layers are
+## shared too: read them, don't change them.
 static func layers() -> Array[Layer]:
-	var b := blend()
-	if b >= 1.0:
-		return [Layer.new(season, time_of_day, 1.0)]
-	return [Layer.new(_from_season, _from_time, 1.0 - b), Layer.new(season, time_of_day, b)]
+	_refresh()
+	return _layers
 
 
-## What the view for `for_season` and `for_time` shows, from FEATURES.
+## What the view for `for_season` and `for_time` shows, from FEATURES. The
+## array is shared and read-only.
 static func features(for_season: String, for_time: String) -> Array[String]:
-	var out: Array[String] = []
-	out.assign(FEATURES.get("%s %s" % [for_season, for_time], []))
+	var by_time: Dictionary = _features.get(for_season, {})
+	return by_time.get(for_time, _no_features)
+
+
+static func _features_by_view() -> Dictionary:
+	var out := {}
+	for view in FEATURES:
+		var parts: PackedStringArray = view.split(" ")
+		if not out.has(parts[0]):
+			out[parts[0]] = {}
+		out[parts[0]][parts[1]] = _read_only_strings(FEATURES[view])
 	return out
+
+
+static func _read_only_strings(from: Array) -> Array[String]:
+	var out: Array[String] = []
+	out.assign(from)
+	out.make_read_only()
+	return out
+
+
+## Works out the layers and mixed colours again if the view or the
+## crossfade has moved on since last time.
+static func _refresh() -> void:
+	var b := blend()
+	if version == _cache_version and b == _cache_blend:
+		return
+	_cache_version = version
+	_cache_blend = b
+	var fresh: Array[Layer] = []
+	if b >= 1.0:
+		fresh.append(Layer.new(season, time_of_day, 1.0))
+	else:
+		fresh.append(Layer.new(_from_season, _from_time, 1.0 - b))
+		fresh.append(Layer.new(season, time_of_day, b))
+	fresh.make_read_only()
+	_layers = fresh
+	_sky_colors.clear()
+	_island_colors.clear()
+	# The same sums, in the same order, as mixing one layer at a time from
+	# 0.0 or UI.CLEAR, so the results match to the bit.
+	var night := 0.0
+	var light_text := 0.0
+	var snow := 0.0
+	var tint_sum := UI.CLEAR
+	var cloud := UI.CLEAR
+	var opacity := 0.0
+	for layer in fresh:
+		var w := layer.weight
+		night += (1.0 if layer.time == "night" else 0.0) * w
+		light_text += LIGHT_TEXT[layer.time] * w
+		snow += (1.0 if layer.season == "winter" else 0.0) * w
+		tint_sum += TINTS[layer.time] * w
+		cloud += CLOUD_COLORS[layer.time] * w
+		opacity += CLOUD_OPACITY[layer.time] * w
+	_night_amount = night
+	_light_text_amount = light_text
+	_snow_amount = snow
+	_tint = tint_sum
+	_cloud_color = cloud
+	_cloud_opacity = opacity
 
 
 ## Seconds on the animation clock: stopped under Reduce Motion.
@@ -294,29 +380,23 @@ static func seconds() -> float:
 	return 0.0 if still else Time.get_ticks_msec() / 1000.0
 
 
-## Mixes `pick` (a Callable from [season, time] to a Color or a float)
-## across the crossfade, starting from `zero` (`UI.CLEAR` or `0.0`).
-static func _mix(pick: Callable, zero: Variant) -> Variant:
-	var out: Variant = zero
-	for layer in layers():
-		out += pick.call(layer.season, layer.time) * layer.weight
-	return out
-
-
 ## 1 at night, 0 by day, in between while fading.
 static func night_amount() -> float:
-	return _mix(func(_s, t): return 1.0 if t == "night" else 0.0, 0.0)
+	_refresh()
+	return _night_amount
 
 
 ## 1 when sky text takes its night colours (sunset and night), 0 when it
 ## keeps its day colours, in between while fading.
 static func light_text_amount() -> float:
-	return _mix(func(_s, t): return LIGHT_TEXT[t], 0.0)
+	_refresh()
+	return _light_text_amount
 
 
 ## 1 in winter (snow on the cubes), 0 otherwise.
 static func snow_amount() -> float:
-	return _mix(func(s, _t): return 1.0 if s == "winter" else 0.0, 0.0)
+	_refresh()
+	return _snow_amount
 
 
 ## A cube's top `color`, blended towards snow as far as it's winter (#206).
@@ -467,12 +547,29 @@ static func recolor(controls: Array) -> void:
 
 ## The light on the island and tower.
 static func tint() -> Color:
-	return _mix(func(_s, t): return TINTS[t], UI.CLEAR)
+	_refresh()
+	return _tint
 
 
 ## `color` from island_art.gd as this season paints it, before the tint.
 static func island_color(color: Color) -> Color:
-	return _mix(func(s, _t): return season_color(s, color), UI.CLEAR)
+	_refresh()
+	if _island_colors.has(color):
+		return _island_colors[color]
+	var out := UI.CLEAR
+	for layer in _layers:
+		out += season_color(layer.season, color) * layer.weight
+	_remember(_island_colors, color, out)
+	return out
+
+
+## Keeps `value` for `key` in `cache`, which starts again if it grows past
+## what the screens ask for, so an argument that keeps changing can't grow
+## it for ever.
+static func _remember(cache: Dictionary, key: Variant, value: Variant) -> void:
+	if cache.size() >= MIXED_CACHE_SIZE:
+		cache.clear()
+	cache[key] = value
 
 
 ## `color` as `for_season` paints it.
@@ -498,12 +595,24 @@ static func gradient_color(for_time: String, t: float) -> Color:
 
 ## The sky's colour at `t`, across the crossfade.
 static func sky_color(t: float) -> Color:
-	return _mix(func(_s, tm): return gradient_color(tm, t), UI.CLEAR)
+	_refresh()
+	if _sky_colors.has(t):
+		return _sky_colors[t]
+	var out := UI.CLEAR
+	for layer in _layers:
+		out += gradient_color(layer.time, t) * layer.weight
+	_remember(_sky_colors, t, out)
+	return out
 
 
 ## Every stop used by any gradient, so drawing bands between them shows each
-## gradient (and any mix of two) exactly.
+## gradient (and any mix of two) exactly. A copy, so changing it can't
+## change the next call's.
 static func gradient_stops() -> PackedFloat32Array:
+	return _gradient_stops.duplicate()
+
+
+static func _all_gradient_stops() -> PackedFloat32Array:
 	var stops := {}
 	for key in GRADIENTS:
 		for stop in GRADIENTS[key]:
@@ -514,8 +623,10 @@ static func gradient_stops() -> PackedFloat32Array:
 
 
 static func cloud_color() -> Color:
-	return _mix(func(_s, t): return CLOUD_COLORS[t], UI.CLEAR)
+	_refresh()
+	return _cloud_color
 
 
 static func cloud_opacity() -> float:
-	return _mix(func(_s, t): return CLOUD_OPACITY[t], 0.0)
+	_refresh()
+	return _cloud_opacity

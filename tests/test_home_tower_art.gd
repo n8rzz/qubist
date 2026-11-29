@@ -2,6 +2,7 @@ extends "res://tests/q_test.gd"
 
 const HomeTowerArt := preload("res://game/home_tower_art.gd")
 const Config := preload("res://core/config.gd")
+const SkyView := preload("res://game/sky_view.gd")
 
 
 func _loop(seed: int) -> Dictionary:
@@ -158,3 +159,26 @@ func test_play_loops_and_still_stands() -> void:
 	check(not art.is_animating(), "Reduce Motion still played the loop")
 	check_eq(art.cells, [Vector3i(2, 2, 0)])
 	art.free()
+
+
+## The island takes on the sky's light, and only redraws when the sky has
+## moved on: never while Reduce Motion holds the clock and the view is
+## unchanged, and again once the view changes (#319).
+func test_island_redraws_only_when_the_sky_moves() -> void:
+	var was_still := SkyView.still
+	var was: Array = [SkyView.season, SkyView.time_of_day]
+	SkyView.still = true
+	SkyView.show("spring", "day", true)
+	var art := HomeTowerArt.new()
+	check(art.follow_sky(), "the first frame redraws")
+	check(art.self_modulate.is_equal_approx(SkyView.tint()), "the art wears the sky's light")
+	check(not art.follow_sky(), "a still sky redrew again")
+	SkyView.show("winter", "night", true)
+	check(art.follow_sky(), "a new view did not redraw")
+	check(art.self_modulate.is_equal_approx(SkyView.tint()), "the light follows the view")
+	check(not art.follow_sky(), "the new view redrew twice")
+	SkyView.still = false
+	check(art.follow_sky(), "the moving clock did not redraw")
+	art.free()
+	SkyView.still = was_still
+	SkyView.show(was[0], was[1], true)

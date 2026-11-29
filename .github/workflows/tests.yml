@@ -30,7 +30,10 @@ jobs:
         run: gdlint $(git ls-files '*.gd')
 
   core:
-    name: Core tests (Godot ${{ vars.GODOT_VERSION || '4.7.2' }})
+    # A fixed name, so a required status check on main keeps matching
+    # after a Godot version bump. The version is echoed in the
+    # "Download Godot" step instead.
+    name: Core tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -40,6 +43,7 @@ jobs:
 
       - name: Download Godot
         run: |
+          echo "Godot version: ${GODOT_VERSION}"
           base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
           name="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           curl -fsSL -o "$name.zip" "$base/$name.zip"
@@ -152,7 +156,8 @@ jobs:
           fi
 
   package:
-    name: Export-pack (Godot ${{ vars.GODOT_VERSION || '4.7.2' }})
+    # Fixed for the same reason as the core job above.
+    name: Export-pack
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -162,6 +167,7 @@ jobs:
 
       - name: Download Godot
         run: |
+          echo "Godot version: ${GODOT_VERSION}"
           base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
           name="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           curl -fsSL -o godot.zip "$base/$name.zip"

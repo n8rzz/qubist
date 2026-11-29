@@ -151,6 +151,9 @@ var _pending_game_over := false
 ## True while game.place() runs, so a game over it raises waits for the
 ## move's animation, which starts just after.
 var _placing := false
+## What the axis labels were last placed for (see _axis_label_view), so idle
+## frames skip them (#319).
+var _axis_labels_placed_for: Array = []
 
 
 func _ready() -> void:
@@ -314,8 +317,10 @@ func _update_tower_rendering(delta: float) -> void:
 ## and muted() (#204).
 func update_sky(delta: float) -> void:
 	SkyView.follow_clock(delta, drag.is_dragging() or bench_running())
-	viewport_box.modulate = SkyView.tint()
-	PerfCounters.bump(PerfCounters.LABEL_UPDATES)
+	var tint := SkyView.tint()
+	if viewport_box.modulate != tint:
+		viewport_box.modulate = tint
+		PerfCounters.bump(PerfCounters.LABEL_UPDATES)
 	var snow := SkyView.snow_amount()
 	if not is_equal_approx(tower.snow_amount(), snow):
 		tower.set_snow(snow)
@@ -325,16 +330,37 @@ func update_sky(delta: float) -> void:
 
 
 ## Keeps the axis labels beside the base as the view zooms, resizes or turns.
+## Only does the work while they fade or when what they sit beside has moved
+## (#319).
 func _update_axis_labels(delta: float) -> void:
 	# The front corner swaps halfway through a turn, so hide the labels until
 	# the turn ends rather than have them jump.
 	var target := 0.0 if tower.rig.is_turning() else 1.0
+	var view := _axis_label_view()
+	var fading := false
+	for label in axis_labels:
+		fading = fading or label.modulate.a != target
+	if not fading and view == _axis_labels_placed_for:
+		return
+	_axis_labels_placed_for = view
 	var points := tower.axis_label_points(AXIS_LABEL_GAP)
 	for i in range(axis_labels.size()):
 		var label := axis_labels[i]
 		label.modulate.a = move_toward(label.modulate.a, target, delta / AXIS_LABEL_FADE_SECONDS)
 		label.position = points[i] - label.size * 0.5
 	PerfCounters.bump(PerfCounters.LABEL_UPDATES, axis_labels.size())
+
+
+## Everything the axis labels' places depend on: the camera as the tower's
+## renderer sees it (turn, height, zoom and shake; TowerRender.view_of), the
+## tower's viewport size and grid, and the labels' own sizes.
+func _axis_label_view() -> Array:
+	var view := TowerRender.view_of(tower.rig)
+	view.append(tower_viewport.size)
+	view.append(tower.grid_size)
+	for label in axis_labels:
+		view.append(label.size)
+	return view
 
 
 # --- Input ---
@@ -1130,14 +1156,7 @@ func _build_controls() -> Control:
 	slice_slider.step = 1
 	slice_slider.focus_mode = Control.FOCUS_NONE
 	slice_slider.custom_minimum_size.y = 40
-	var grabber := UI.knob_texture(26)
-	slice_slider.add_theme_icon_override("grabber", grabber)
-	slice_slider.add_theme_icon_override("grabber_highlight", grabber)
-	slice_slider.add_theme_stylebox_override("slider", UI.slider_track(UI.SLIDER_RAIL))
-	slice_slider.add_theme_stylebox_override("grabber_area", UI.slider_track(UI.SKY_ACCENT))
-	slice_slider.add_theme_stylebox_override(
-		"grabber_area_highlight", UI.slider_track(UI.SKY_ACCENT)
-	)
+	UI.style_slider(slice_slider, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
 	slice_slider.value_changed.connect(
 		func(v: float):
 			_set_slice_depth(int(v))

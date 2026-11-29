@@ -3,7 +3,8 @@ extends Node
 ## null access, a call to a missing method…) and push_error() messages.
 ##
 ## The engine can log from any thread, so errors are queued as they happen
-## and handed to analytics on the main thread each frame. This catches the
+## and handed to analytics on the main thread each frame. A frame with
+## nothing queued only reads a flag, without locking or allocating (#319). This catches the
 ## errors the game survives. A hard crash that kills the app needs the
 ## provider's native SDK, which records it and sends it on the next launch.
 
@@ -40,13 +41,28 @@ func flush() -> void:
 
 class ErrorLog:
 	extends Logger
+	## Returned by take() when nothing is queued. Never written to.
+	const NOTHING: Array = []
+
 	var _mutex := Mutex.new()
 	var _queue: Array = []
+	## Set, under the lock, when an error is queued, and cleared, under the
+	## lock, when take() empties the queue. take() reads it first without the
+	## lock: a stale false only leaves the error for the next frame's take(),
+	## which sees the flag once the logging thread's unlock has published it,
+	## so nothing is ever dropped.
+	var _pending := false
+
+	func has_pending() -> bool:
+		return _pending
 
 	func take() -> Array:
+		if not _pending:
+			return NOTHING
 		_mutex.lock()
 		var out := _queue
 		_queue = []
+		_pending = false
 		_mutex.unlock()
 		return out
 
@@ -81,4 +97,5 @@ class ErrorLog:
 		_mutex.lock()
 		if _queue.size() < MAX_QUEUED:
 			_queue.append(["%s (%s:%d)" % [message, details.file, details.line], details])
+		_pending = true
 		_mutex.unlock()

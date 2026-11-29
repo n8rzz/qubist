@@ -76,7 +76,7 @@ Counters marked /s are counted where the work happens (`game/perf_counters.gd`, 
 | `sky/falling` | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
 | `sky/crossfading` | 1 while a season or time-of-day crossfade runs, else 0 |
 | `sky/shape_rebuilds_per_sec` | Sky canvas items redrawn, each of which rebuilds its shapes on the CPU (#314, #318): the backdrop's gradient, each backdrop part (`DrawUtil.Part`) and the weather layer. Since #314 the gradient and most parts redraw only on a view, crossfade or size change; each frame only the weather, plus the aurora, birds and Santa when they show, redraw. Under Reduce Motion it is 0 while nothing changes. Every visible view counts, so Home over the game counts both. |
-| `island/mesh_rebuilds_per_sec` | Island top mesh rebuilds. Only on a sky change or during a crossfade; anything else is waste (#317). |
+| `island/mesh_rebuilds_per_sec` | Island top mesh rebuilds. Since #317 the mesh is built once when the game screen sets up, and a sky change or crossfade only recolours its materials, so this reads 0 during play. |
 | `ui/label_updates_per_sec` | Label text, label colour and on-screen modulate writes from the game screen and sky text (#319). Writes, not changes, so a value written every frame unchanged still counts. |
 | `frame/max_fps` | The cap `FramePacer` set (`Engine.max_fps`), for #315 |
 | `frame/tweens` | Tweens running. A count that keeps climbing is a leak. |

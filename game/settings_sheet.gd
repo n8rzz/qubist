@@ -403,7 +403,7 @@ func _volume_row(rows: VBoxContainer, key: String, switch_row: Button, label: St
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.tooltip_text = label
 	slider.set_meta("switch_row", switch_row)
-	_style_slider(slider)
+	UI.style_slider(slider, Switch.ON, UI.SWITCH_OFF, 24, 6)
 	slider.value_changed.connect(func(value): volume_changed.emit(key, value))
 	margin.add_child(slider)
 	_sliders[key] = slider
@@ -511,45 +511,6 @@ func _sync_sky_choices() -> void:
 	_update_dividers()
 	if visible:
 		_fit_scroll.call_deferred()
-
-
-## A thin rounded track, filled in the switch colour up to a white knob.
-static func _style_slider(slider: HSlider) -> void:
-	var track := UI.box(UI.SWITCH_OFF, 3)
-	track.content_margin_top = 3
-	track.content_margin_bottom = 3
-	var filled := UI.box(Switch.ON, 3)
-	filled.content_margin_top = 3
-	filled.content_margin_bottom = 3
-	slider.add_theme_stylebox_override("slider", track)
-	slider.add_theme_stylebox_override("grabber_area", filled)
-	slider.add_theme_stylebox_override("grabber_area_highlight", filled)
-	var knob := _knob_texture()
-	for icon in ["grabber", "grabber_highlight", "grabber_disabled"]:
-		slider.add_theme_icon_override(icon, knob)
-
-
-## A 24-point white knob with a soft grey rim, like the switch's.
-static func _knob_texture() -> Texture2D:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.78, 0.86, 0.96, 1.0])
-	gradient.colors = PackedColorArray(
-		[
-			Color.WHITE,
-			Color.WHITE,
-			Color(0.79, 0.84, 0.86),
-			Color(0.79, 0.84, 0.86, 0.5),
-			Color(1, 1, 1, 0)
-		]
-	)
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	texture.width = 24
-	texture.height = 24
-	return texture
 
 
 ## The parts every row shares: a tinted icon tile and the name. The trailing
