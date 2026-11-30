@@ -408,10 +408,7 @@ func _take_over() -> void:
 	main.haptics.enabled = false
 	main.analytics.enabled = false
 	main.game_over_card.close()
-	main.settings_sheet.visible = false
-	main.stats_screen.visible = false
-	main.home.visible = false
-	main.viewport_box.visible = true
+	main._show_screen(main.Screen.GAME)
 	_game = Game.new(main.config, SEED)
 	_game.auto_refill = false
 	_game.start()
