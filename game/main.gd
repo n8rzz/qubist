@@ -400,14 +400,11 @@ func _handle_zoom(event: InputEvent) -> void:
 		over_tower = viewport_box.get_global_rect().has_point(event.position)
 	if event is InputEventMouseButton and event.pressed and over_tower:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			tower.rig.zoom_by(1.1)
-			show_hint("zoom")
+			_zoom(1.1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			tower.rig.zoom_by(1.0 / 1.1)
-			show_hint("zoom")
+			_zoom(1.0 / 1.1)
 	elif event is InputEventMagnifyGesture:
-		tower.rig.zoom_by(event.factor)
-		show_hint("zoom")
+		_zoom(event.factor)
 	elif event is InputEventScreenTouch:
 		if event.pressed:
 			_touches[event.index] = event.position
@@ -419,9 +416,14 @@ func _handle_zoom(event: InputEvent) -> void:
 		if _touches.size() == 2:
 			var spread := _touch_spread()
 			if _pinch_distance > 0.0 and spread > 0.0:
-				tower.rig.zoom_by(spread / _pinch_distance)
-				show_hint("zoom")
+				_zoom(spread / _pinch_distance)
 			_pinch_distance = spread
+
+
+## Zooms the view and reminds the player that the view zooms.
+func _zoom(factor: float) -> void:
+	tower.rig.zoom_by(factor)
+	show_hint("zoom")
 
 
 func _touch_spread() -> float:
