@@ -235,3 +235,19 @@ What these first rows show so far (details in #324):
 - **The 3D tower barely registers.** It's ~0.2% of CPU samples in A and C, which makes #313 the least urgent fix.
 - **Idle busy time steps up without more work.** In the 2026-11-28 A run, busy goes ~11 → ~18 → ~27.5 ms with flat draw calls and the same CPU sample rate, so the main thread is waiting, probably on the GPU. Still unexplained.
 - **Dragging can't reach 120 fps** and keeps the main thread ~88% busy (#315, #316). These rows predate #315, which lowered the active cap (`FramePacer.ACTIVE_FPS`) from 120 to 60, so later drag rows should show a cap of (60).
+
+## Findings
+
+### MP3 vs Ogg Vorbis music decode (#320, 2026-11-29)
+
+**Result: keep the MP3s.** In this test Ogg Vorbis cost the same or more CPU to decode than the MP3s, so switching formats wouldn't save anything.
+
+**Method.** A throwaway headless script (Godot 4.7.2, macOS desktop, not committed) loaded each track with `AudioStreamMP3.load_from_file` and `AudioStreamOggVorbis.load_from_file`. It then ran `AudioStreamPlayback.mix_audio(1.0, 512)` until it had covered the whole track, and timed the loop with `Time.get_ticks_usec()`. Each track was decoded 5 times per format, and the table uses the median. The Ogg copies were made with ffmpeg's built-in encoder, because this machine's ffmpeg has no libvorbis: `ffmpeg -i X.mp3 -c:a vorbis -strict -2 -ac 2 -ar 48000 -b:a 160k X.ogg`. That encoder is experimental and gives lower-quality files, so the copies were only used for this test. The sources are 256 kb/s, 48 kHz stereo MP3s.
+
+| Track | Length | MP3 size | Ogg size | MP3 median ms (range) | Ogg median ms (range) | Ogg vs MP3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| velariomusic-tech-ambient-612419 | 169.3 s | 5.42 MB | 3.42 MB | 299.1 (292–316) | 395.3 (382–419) | +32% |
+| velariomusic-technology-ambient-613800 | 144.6 s | 4.63 MB | 2.42 MB | 254.9 (254–260) | 294.8 (292–310) | +16% |
+| zephiramusic-lofi-loop-589689 | 124.4 s | 3.98 MB | 1.20 MB | 211.6 (209–214) | 213.1 (204–229) | +1% |
+
+Both formats decode about 430–590× faster than real time. For one track playing continuously, MP3 costs about 1.7–1.8 ms of CPU per second of music, roughly 0.2% of one desktop core. Music decoding isn't a meaningful cost, whichever format is used. Ogg would make the files 37–70% smaller. A proper libvorbis encode at similar quality could have different sizes and a slightly different decode cost, but probably not the ≥20% saving that would justify switching for CPU. Device numbers (Instruments on the iPhone) weren't taken.
