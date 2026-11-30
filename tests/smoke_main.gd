@@ -23,6 +23,9 @@ const DragController := preload("res://game/drag_controller.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
 const CustomMonitors := preload("res://game/custom_monitors.gd")
 const IdleLabelsCheck := preload("res://tests/support/idle_labels_check.gd")
+const BlockArt := preload("res://game/block_art.gd")
+const TowerEffect := preload("res://game/tower_effect.gd")
+const TowerCrumble := preload("res://game/tower_crumble.gd")
 
 var main
 var frame := 0
@@ -245,22 +248,23 @@ func _check_still_clear() -> void:
 	var tower = main.tower
 	var cleared: Array = [Vector3i(0, 0, 0), Vector3i(1, 0, 0)]
 	tower.play_move([Vector3i(0, 0, 0)], cleared, {}, 3)
+	var burst = tower._burst
 	_expect_still(
-		tower._fading.multimesh.instance_count == cleared.size(),
+		burst._fading.multimesh.instance_count == cleared.size(),
 		"cleared cubes are not drawn fading"
 	)
-	var moving: Array = [tower._landing, tower._clearing, tower._chips, tower._dust]
+	var moving: Array = [burst._landing, burst._clearing, burst._chips, burst._dust]
 	_expect_still(
 		moving.all(func(node): return node.multimesh.instance_count == 0),
 		"a clear still drops or breaks cubes"
 	)
-	tower._move_tween.custom_step(0.2)
+	burst._tween.custom_step(0.2)
 	_expect_still(
 		tower.rig.camera.h_offset == 0.0 and tower.rig.camera.v_offset == 0.0,
 		"a multi-line clear shook the camera"
 	)
 	tower.finish_move_animation()
-	_expect_still(tower._fading.multimesh.instance_count == 0, "faded cubes were left behind")
+	_expect_still(burst._fading.multimesh.instance_count == 0, "faded cubes were left behind")
 
 
 ## The header score jumps to its new total.
@@ -704,11 +708,11 @@ func _check_crumble() -> void:
 		failures.append(
 			"the held game over did not open the game-over card once the tower crumbled"
 		)
-	if tower.rubble_count() != cubes * tower.RUBBLE_PER_CUBE:
+	if tower.rubble_count() != cubes * TowerCrumble.RUBBLE_PER_CUBE:
 		failures.append(
 			(
 				"rubble has %d pieces, expected %d"
-				% [tower.rubble_count(), cubes * tower.RUBBLE_PER_CUBE]
+				% [tower.rubble_count(), cubes * TowerCrumble.RUBBLE_PER_CUBE]
 			)
 		)
 	if tower.crumbling_count() != 0:
@@ -722,13 +726,13 @@ func _check_crumble() -> void:
 ## Dust puffs, shared by the line clear and the crumble (#234), are drawn
 ## only from when their cube breaks until their life is over.
 func _check_puffs() -> void:
-	var tower = main.tower
-	var mm: MultiMesh = tower._make_multimesh(true)
+	var burst = main.tower._burst
+	var mm := BlockArt.multimesh(true)
 	var starts: Array[float] = [1.0, 2.0]
 	var puffs: Array = []
 	for cube in [0, 1, 1]:
 		puffs.append({"cube": cube, "offset": Vector3.ZERO, "rise": 0.5, "size": 1.0})
-	var broken: float = starts[0] + tower.CRACK_SECONDS
+	var broken := starts[0] + TowerEffect.CRACK_SECONDS
 	# [time, puffs drawn]; a life of 1.5 seconds overlaps the two cubes.
 	for expected in [
 		[broken - 0.01, 0],
@@ -737,7 +741,7 @@ func _check_puffs() -> void:
 		[broken + 1.51, 2],
 		[broken + 2.51, 0]
 	]:
-		tower._draw_puffs(mm, puffs, [Vector3i.ZERO, Vector3i.ONE], starts, expected[0], 1.5, 0.5)
+		burst._draw_puffs(mm, puffs, [Vector3i.ZERO, Vector3i.ONE], starts, expected[0], 1.5, 0.5)
 		if mm.instance_count != expected[1]:
 			failures.append(
 				(

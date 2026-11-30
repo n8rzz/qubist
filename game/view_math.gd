@@ -348,3 +348,24 @@ static func fall_seconds(drop: float, up_speed: float, gravity: float) -> float:
 	if disc < 0.0:
 		return up_speed / gravity
 	return (up_speed + sqrt(disc)) / gravity
+
+
+# --- Debris rolls, shared by the line clear and the crumble (#234) ---
+
+
+## A random vector between `lo` and `hi` on each axis, rolled x, then y, then
+## z, so a seeded run gives the same debris every time.
+static func rand_size(rng: RandomNumberGenerator, lo: Vector3, hi: Vector3) -> Vector3:
+	return Vector3(
+		rng.randf_range(lo.x, hi.x), rng.randf_range(lo.y, hi.y), rng.randf_range(lo.z, hi.z)
+	)
+
+
+## A random vector within `extent` of zero on each axis.
+static func rand_vec3(rng: RandomNumberGenerator, extent: Vector3) -> Vector3:
+	return rand_size(rng, -extent, extent)
+
+
+## A random unit vector, for a chip or a lump of rubble to spin about.
+static func rand_axis(rng: RandomNumberGenerator) -> Vector3:
+	return rand_vec3(rng, Vector3.ONE).normalized()
