@@ -19,6 +19,8 @@ signal tutorial_pressed
 ## The skip button under the music was pressed (#166).
 signal next_track_pressed
 signal home_pressed
+## The sheet closed itself, rather than being swapped for another screen.
+signal closed
 ## Debug builds only (#326).
 signal benchmark_pressed
 ## A switch was flipped by the player. `key` is a Settings field name.
@@ -331,7 +333,10 @@ static func _control_at(node: Node, point: Vector2) -> Control:
 
 
 func close_sheet() -> void:
+	if not visible:
+		return
 	visible = false
+	closed.emit()
 
 
 func _on_dim_input(event: InputEvent) -> void:

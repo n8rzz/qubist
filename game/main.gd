@@ -4,6 +4,8 @@ extends Control
 ## Builds its UI in code and connects input to the core game. Sizes and
 ## styling follow the Gameplay artboard in the Qubist designs (390×844 pt).
 
+enum Screen { GAME, HOME, SETTINGS, STATS }
+
 const Config := preload("res://core/config.gd")
 const Game := preload("res://core/game.gd")
 const ViewMath := preload("res://game/view_math.gd")
@@ -141,6 +143,11 @@ var tutorial := TutorialRun.new(self)
 var _recorded_game: Game
 ## The last game a game_quit was sent for, so leaving it twice sends once.
 var _quit_sent_game: Game
+## Which screen is showing (#240). Set only by _show_screen().
+var _screen: Screen = Screen.GAME
+## GAME or HOME: what the Settings sheet and the Stats screen sit over
+## and close back to. Set only by _show_screen().
+var _base_screen: Screen = Screen.GAME
 ## Stats was opened from the Settings sheet, so Back returns there; from
 ## Home, Back just closes it.
 var _stats_from_settings := false
@@ -641,11 +648,7 @@ func _record_finished_game() -> void:
 
 ## True while Home, the Settings sheet or the Stats screen covers the game.
 func menu_open() -> bool:
-	return (
-		(settings_sheet != null and settings_sheet.visible)
-		or (stats_screen != null and stats_screen.visible)
-		or (home != null and home.visible)
-	)
+	return _screen != Screen.GAME
 
 
 ## What is on screen, for the perf monitor's log (#321).
@@ -655,12 +658,13 @@ func perf_scene() -> String:
 
 
 func _screen_name() -> String:
-	if home != null and home.visible:
-		return "home"
-	if stats_screen != null and stats_screen.visible:
-		return "stats"
-	if settings_sheet != null and settings_sheet.visible:
-		return "settings"
+	match _screen:
+		Screen.HOME:
+			return "home"
+		Screen.STATS:
+			return "stats"
+		Screen.SETTINGS:
+			return "settings"
 	if game_over_card != null and game_over_card.visible:
 		return "game_over"
 	if tutorial.is_active():
@@ -677,26 +681,37 @@ func can_continue() -> bool:
 	return game != null and not game.is_over and game.moves > 0
 
 
+## Shows one screen and hides the others, the 3D viewport included (#240).
+## GAME and HOME are the screens the player is on; SETTINGS and STATS
+## open over whichever of those is showing and leave it behind them, so
+## closing them returns there. Nothing is drawn behind Home, so the 3D
+## view rests while it is up.
+func _show_screen(which: Screen) -> void:
+	if which == Screen.GAME or which == Screen.HOME:
+		_base_screen = which
+	_screen = which
+	home.visible = _base_screen == Screen.HOME
+	viewport_box.visible = _base_screen == Screen.GAME
+	settings_sheet.visible = which == Screen.SETTINGS
+	stats_screen.visible = which == Screen.STATS
+
+
 ## Shows Home over the game (#72). The game stays saved, ready for Continue.
 func show_home() -> void:
 	drag.clear()
 	save_game()
 	game_over_card.close()
-	settings_sheet.visible = false
-	stats_screen.visible = false
 	var resume := can_continue()
 	home.open(
 		stats.best_score if stats.has_best() else -1,
 		game.score if resume else -1,
 		game.grid.filled_cells() if resume else []
 	)
-	# Nothing to draw behind Home, so let the 3D view rest.
-	viewport_box.visible = false
+	_show_screen(Screen.HOME)
 
 
 func _leave_home() -> void:
-	home.visible = false
-	viewport_box.visible = true
+	_show_screen(Screen.GAME)
 	_refresh()
 
 
@@ -716,6 +731,7 @@ func _on_home_continue() -> void:
 func _on_home_stats() -> void:
 	_stats_from_settings = false
 	stats_screen.open(stats)
+	_show_screen(Screen.STATS)
 
 
 ## Plays the tutorial over whatever is showing (#29). Home's How to play
@@ -724,15 +740,12 @@ func _on_home_stats() -> void:
 func start_tutorial(on_done := Callable()) -> void:
 	drag.clear()
 	hint_toast.dismiss()
-	settings_sheet.visible = false
-	stats_screen.visible = false
-	home.visible = false
-	viewport_box.visible = true
+	_show_screen(Screen.GAME)
 	tutorial.start(on_done)
 
 
 func _on_replay_tutorial() -> void:
-	start_tutorial(show_home if home.visible else Callable())
+	start_tutorial(show_home if _base_screen == Screen.HOME else Callable())
 
 
 func _save_onboarding() -> void:
@@ -783,8 +796,14 @@ func bench_running() -> bool:
 
 func show_settings() -> void:
 	drag.clear()
-	stats_screen.visible = false
-	settings_sheet.open(not home.visible)
+	settings_sheet.open(_base_screen == Screen.GAME)
+	_show_screen(Screen.SETTINGS)
+
+
+## The sheet closed itself (its close button, the dim behind it or the
+## benchmark button), so the screen under it is on show again.
+func _on_settings_closed() -> void:
+	_show_screen(_base_screen)
 
 
 ## Hands setting `key` to whatever it drives: every key at startup, and one
@@ -850,15 +869,15 @@ func _save_settings() -> void:
 
 func show_stats() -> void:
 	_stats_from_settings = true
-	settings_sheet.visible = false
 	stats_screen.open(stats)
+	_show_screen(Screen.STATS)
 
 
 func _on_stats_back() -> void:
 	if _stats_from_settings:
 		show_settings()
 	else:
-		stats_screen.visible = false
+		_show_screen(_base_screen)
 
 
 ## New pieces fade into their slots, one after another.
@@ -926,6 +945,7 @@ func _build_ui() -> void:
 	settings_sheet = SettingsSheet.new()
 	settings_sheet.stats_pressed.connect(show_stats)
 	settings_sheet.home_pressed.connect(show_home)
+	settings_sheet.closed.connect(_on_settings_closed)
 	settings_sheet.setting_toggled.connect(set_setting)
 	settings_sheet.volume_changed.connect(set_volume)
 	settings_sheet.choice_changed.connect(set_choice)
