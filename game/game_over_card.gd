@@ -260,7 +260,8 @@ static func _dim_texture() -> GradientTexture2D:
 
 ## The gold crown beside the best score, drawn on a 24-unit grid. It's a
 ## filled shape with a second colour around it, not one of UI.draw_icon()'s
-## single-colour line icons.
+## single-colour line icons. The game header and Home show the same crown
+## (#247).
 class Crown:
 	extends Control
 
