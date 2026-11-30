@@ -18,12 +18,11 @@ const SkyBackdrop := preload("res://game/sky_backdrop.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const SkyWeather := preload("res://game/sky_weather.gd")
 const HomeTowerArt := preload("res://game/home_tower_art.gd")
+const GameOverCard := preload("res://game/game_over_card.gd")
 
 const Palette := preload("res://game/palette.gd")
 const ACCENT_SHADOW := Palette.ACCENT_LEDGE
 const CARD_SHADOW := Palette.CARD_SHADOW
-const CROWN := Palette.CROWN
-const CROWN_EDGE := Palette.CROWN_EDGE
 const GAP := 16
 
 ## The stack shown on the island when there's no game to continue and
@@ -173,10 +172,8 @@ func _best_pill() -> Control:
 	pill.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.85), 999, Vector2(14, 6)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	var crown := Control.new()
-	crown.custom_minimum_size = Vector2(14, 14)
+	var crown := GameOverCard.Crown.new()
 	crown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	crown.draw.connect(_draw_crown.bind(crown))
 	row.add_child(crown)
 	best_label = UI.label("", 13, UI.SKY_MUTED)
 	best_label.add_theme_font_override("font", UI.body_font(700, 1))
@@ -184,25 +181,6 @@ func _best_pill() -> Control:
 	pill.add_child(row)
 	SkyView.by_night(pill)
 	return pill
-
-
-func _draw_crown(on: Control) -> void:
-	# The design's 24-unit crown, scaled into the 14-point box.
-	var k := on.size.x / 24.0
-	var points := PackedVector2Array()
-	for p in [
-		Vector2(4, 17),
-		Vector2(3, 8),
-		Vector2(8, 12),
-		Vector2(12, 6),
-		Vector2(16, 12),
-		Vector2(21, 8),
-		Vector2(20, 17)
-	]:
-		points.append(p * k)
-	on.draw_colored_polygon(points, CROWN)
-	points.append(points[0])
-	on.draw_polyline(points, CROWN_EDGE, 2.2 * k, true)
 
 
 ## A raised button: `color` with a solid `shadow` ledge `drop` points deep,
