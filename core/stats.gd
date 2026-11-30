@@ -7,6 +7,16 @@ extends RefCounted
 
 const SAVE_VERSION := 1
 
+## Every counter, in the order the save file and the loops below use them.
+const FIELDS := [
+	"games_played",
+	"total_score",
+	"best_score",
+	"lines_cleared",
+	"best_combo",
+	"longest_streak",
+]
+
 var games_played := 0
 ## Sum of every finished game's score, for the average.
 var total_score := 0
@@ -45,26 +55,17 @@ func average_score() -> int:
 
 
 func to_dict() -> Dictionary:
-	return {
-		"version": SAVE_VERSION,
-		"games_played": games_played,
-		"total_score": total_score,
-		"best_score": best_score,
-		"lines_cleared": lines_cleared,
-		"best_combo": best_combo,
-		"longest_streak": longest_streak,
-	}
+	var data := {"version": SAVE_VERSION}
+	for key in FIELDS:
+		data[key] = get(key)
+	return data
 
 
 ## Restores from to_dict(). Missing or negative fields read as 0, so a
 ## damaged file can't make the stats go backwards into nonsense.
 func from_dict(data: Dictionary) -> void:
-	games_played = _count(data, "games_played")
-	total_score = _count(data, "total_score")
-	best_score = _count(data, "best_score")
-	lines_cleared = _count(data, "lines_cleared")
-	best_combo = _count(data, "best_combo")
-	longest_streak = _count(data, "longest_streak")
+	for key in FIELDS:
+		set(key, _count(data, key))
 
 
 static func _count(data: Dictionary, key: String) -> int:
