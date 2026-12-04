@@ -101,6 +101,69 @@ func test_monitor_groups_by_scene_and_logs() -> void:
 	DirAccess.remove_absolute(path)
 
 
+func test_summary_splits_busy_into_cpu_and_wait() -> void:
+	var w := PerfWindow.new("game_idle")
+	w.add({"frame_ms": 33.3, "busy_ms": 28.8, "cpu_ms": 0.24, "wait_ms": 28.56})
+	w.add({"frame_ms": 33.3, "busy_ms": 28.6, "cpu_ms": 0.22, "wait_ms": 28.38})
+	var s := w.summary()
+	check(is_equal_approx(s.cpu_ms, 0.23), "average cpu time, got %s" % s.cpu_ms)
+	check(is_equal_approx(s.wait_ms, 28.47), "average wait, got %s" % s.wait_ms)
+	check(s.has("cpu_ms_p95") and s.has("cpu_ms_max"), "cpu time gets a p95 and a max")
+	check(
+		is_equal_approx(s.cpu_ms + s.wait_ms, s.busy_ms),
+		"cpu and wait should add up to busy, got %s + %s vs %s" % [s.cpu_ms, s.wait_ms, s.busy_ms]
+	)
+
+
+func test_monitor_moves_a_log_with_an_older_layout_aside() -> void:
+	var stem := "user://test_saves/perf_stale_%d" % OS.get_process_id()
+	var path := stem + ".csv"
+	var moved := stem + "-1.csv"
+	DirAccess.make_dir_recursive_absolute("user://test_saves")
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(moved)
+	var stale := FileAccess.open(path, FileAccess.WRITE)
+	stale.store_line("session,t,device,scene,frames,seconds,fps,frame_ms")
+	stale.store_line("2026-01-01T00:00:00,5.0,test,home,1,0.033,30.0,33.333")
+	stale.close()
+
+	var monitor := PerfMonitor.new(func(): return "home")
+	monitor.log_path = path
+	monitor.record("home", {"frame_ms": 33.0})
+	monitor.flush()
+
+	check(FileAccess.file_exists(moved), "the log with the older header is moved aside")
+	var kept := FileAccess.get_file_as_string(moved)
+	check("33.333" in kept, "the older rows are kept, got %s" % kept)
+	var lines := FileAccess.get_file_as_string(path).strip_edges().split("\n")
+	check_eq(lines.size(), 2, "the new log has a header and one row")
+	check("cpu_ms" in lines[0], "the new header is this build's, got %s" % lines[0])
+	monitor.free()
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(moved)
+
+
+func test_monitor_keeps_appending_to_a_matching_log() -> void:
+	var stem := "user://test_saves/perf_same_%d" % OS.get_process_id()
+	var path := stem + ".csv"
+	var moved := stem + "-1.csv"
+	DirAccess.make_dir_recursive_absolute("user://test_saves")
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(moved)
+	var monitor := PerfMonitor.new(func(): return "home")
+	monitor.log_path = path
+	monitor.record("home", {"frame_ms": 33.0})
+	monitor.flush()
+	monitor.record("home", {"frame_ms": 32.0})
+	monitor.flush()
+
+	check(not FileAccess.file_exists(moved), "a log this build wrote is not moved aside")
+	var lines := FileAccess.get_file_as_string(path).strip_edges().split("\n")
+	check_eq(lines.size(), 3, "one header and a row per flush")
+	monitor.free()
+	DirAccess.remove_absolute(path)
+
+
 func test_monitor_without_log_only_prints() -> void:
 	var monitor := PerfMonitor.new(func(): return "home")
 	monitor.log_path = ""

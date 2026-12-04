@@ -37,15 +37,19 @@ The screens are `home`, `stats`, `settings`, `tutorial`, `game_over`, `drag` (a 
 A `[perf]` line reads:
 
 ```
-game_idle 3.5s 30fps (cap 30) frame 33.5/33.3/51.4ms process 0.38/0.43ms busy 5.85/6.00ms draws 350 prims 64378 render cpu 0.30 gpu 1.37ms tower cpu 0.38 gpu 4.53ms renders 30/s cubes 0 snaps 0 nodes 368 objects 2736 orphans 0 mem tex 39.9 video 56.9 buf 8.8MiB
+game_idle 5.0s 30fps (cap 30) frame 33.3/33.4/33.5ms process 0.14/0.15ms busy 28.79/29.93ms cpu 0.24/0.26ms wait 28.55ms draws 370 prims 24503 render cpu 0.10 gpu 0.00ms tower cpu 0.00 gpu 0.00ms renders 1/s cubes 4 snaps 0 nodes 717 objects 2976 orphans 0 mem tex 26.1 video 127.2 buf 11.4MiB
 ```
+
+That line is a real one, and it is the shape to expect: 28.79 ms of `busy` against 0.24 ms of `cpu`. The game is doing almost nothing and waiting for the rest of the frame.
 
 | Field | Meaning |
 | --- | --- |
 | `fps (cap)` | Frames per second actually drawn, and `Engine.max_fps` (the frame cap) |
 | `frame` | Time from one frame to the next, avg/p95/max. Mostly set by the cap. |
 | `process` | Every node's `_process`, avg/p95 |
-| `busy` | CPU time from the start of the frame to the end of drawing: process, `_draw` calls and handing the frame to the GPU, avg/p95. It can include waiting on the GPU. |
+| `busy` | The whole window from the start of the frame to the end of drawing, avg/p95. **Wall time, not work**: it counts whatever the main thread spends blocked on the driver, the GPU or present. At a fixed frame cap it goes *up* as the work goes *down*, because the frame submits sooner and then waits longer. Read it as how much of the frame budget is used up before the frame is done, and never as a cost. |
+| `cpu` | The work on its own, avg/p95: `process` plus the measured render CPU of the root and tower viewports. **This is the field to compare before and after a fix** (#353). |
+| `wait` | `busy` minus `cpu`: the part of the window spent waiting. Large and growing here with a flat `cpu` means the frame is pacing or GPU-bound, not that the game got slower. |
 | `draws`, `prims` | Draw calls and primitives per frame, 2D and 3D together |
 | `render cpu/gpu` | The main screen's render time: 2D sky, weather and UI |
 | `tower cpu/gpu` | The tower's 3D SubViewport. 0 while it is hidden (on Home). |
@@ -53,7 +57,9 @@ game_idle 3.5s 30fps (cap 30) frame 33.5/33.3/51.4ms process 0.38/0.43ms busy 5.
 | `nodes`, `objects`, `orphans` | Nodes in the tree, all objects, and nodes outside the tree. If these climb over a long session, something leaks (tweens, rubble, toasts); orphans are the clearest sign. |
 | `mem tex/video/buf` | Texture, video and buffer memory in MiB. The tower's SubViewport at native resolution with 4× MSAA shows up here, so #313's scale and MSAA changes should too. |
 
-The CSV has every average plus the p95 and max for frame, process and busy time. `target_fps` is the frame cap `FramePacer` set (`Engine.max_fps`), for checking #315.
+The CSV has every average plus the p95 and max for frame, process, busy and CPU time. `target_fps` is the frame cap `FramePacer` set (`Engine.max_fps`), for checking #315.
+
+The log is appended to across launches, so a file written by a build with different columns is moved aside to `perf-1.csv`, `perf-2.csv` and so on, and a new `perf.csv` is started with this build's header (#354). Before that, such a file kept its old header while new rows carried extra columns: the 2026-12-03 container had a 24-field header over 246 rows of 33 fields, and the nine undeclared columns were the ones that verify Steps 3 and 4 of #34. If you meet an older log, check the field count of a row against the header before trusting either.
 
 Measuring render time costs a little itself, so compare monitor numbers with other monitor numbers, not with a release build.
 
@@ -63,23 +69,25 @@ The same debug builds register Qubist's own counters with `Performance.add_custo
 
 Counters marked /s are counted where the work happens (`game/perf_counters.gd`, one bool check and an integer add) and turned into a rate once a second, so they add nothing per frame. Each reads 0 when what it counts isn't there: no drag, or the tower hidden on Home.
 
-| Monitor | What it tells you |
-| --- | --- |
-| `tower/solid_cubes` | Placed cubes drawn solid. More cubes, more tower GPU time. |
-| `tower/crumbling_cubes`, `tower/rubble` | Cubes shaking and rubble pieces during the loss crumble |
-| `tower/faded_cubes` | Cubes drawn faded (in front of the ghost, or outside the slice): the transparent pass |
-| `tower/clearing_cubes` | Cubes breaking up in a line clear |
-| `tower/renders_per_sec` | How often the tower's SubViewport renders: the frame rate today, since it renders every frame it's shown. #313 should bring it down while nothing moves. |
-| `drag/snap_origins` | Legal origins (after the tutorial's limit) the last snap search checked, while dragging |
-| `drag/snap_searches_per_sec` | How often `Rules.legal_positions` runs for the drag. Since #316 that's once per drag, at its start; the touch-moves reuse the cached spots and only re-project them when the camera moves. |
-| `drag/snap_search_usec` | How long the last `Rules.legal_positions` took, in µs, while dragging (the one at the drag's start) |
-| `sky/falling` | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
-| `sky/crossfading` | 1 while a season or time-of-day crossfade runs, else 0 |
-| `sky/shape_rebuilds_per_sec` | Sky canvas items redrawn, each of which rebuilds its shapes on the CPU (#314, #318): the backdrop's gradient, each backdrop part (`DrawUtil.Part`) and the weather layer. Since #314 the gradient and most parts redraw only on a view, crossfade or size change; each frame only the weather, plus the aurora, birds and Santa when they show, redraw. Under Reduce Motion it is 0 while nothing changes. Every visible view counts, so Home over the game counts both. |
-| `island/mesh_rebuilds_per_sec` | Island top mesh rebuilds. Since #317 the mesh is built once when the game screen sets up, and a sky change or crossfade only recolours its materials, so this reads 0 during play. |
-| `ui/label_updates_per_sec` | Label text, label colour and on-screen modulate writes from the game screen and sky text (#319). Writes, not changes, so a value written every frame unchanged still counts. |
-| `frame/max_fps` | The cap `FramePacer` set (`Engine.max_fps`), for #315 |
-| `frame/tweens` | Tweens running. A count that keeps climbing is a leak. |
+The **CSV** column below says whether the counter also reaches `perf.csv`. The ones that don't are editor- and benchmark-only: graph them in Debugger › Monitors, or take them from the benchmark scene's JSON. Until #357 only three were logged, which is why the 2026-12-03 device run could not answer the #336, #339, #343 and #345 checkboxes.
+
+| Monitor | CSV | What it tells you |
+| --- | --- | --- |
+| `tower/solid_cubes` | yes | Placed cubes drawn solid. More cubes, more tower GPU time. |
+| `tower/crumbling_cubes`, `tower/rubble` | no | Cubes shaking and rubble pieces during the loss crumble |
+| `tower/faded_cubes` | no | Cubes drawn faded (in front of the ghost, or outside the slice): the transparent pass |
+| `tower/clearing_cubes` | no | Cubes breaking up in a line clear |
+| `tower/renders_per_sec` | yes | How often the tower's SubViewport renders. Since #338 it reads about 1 while nothing moves and the frame rate while something does. On 2026-12-03 idle it read **1.00** against 29.99 before, which is the #338 check. |
+| `drag/snap_origins` | yes | Legal origins (after the tutorial's limit) the last snap search checked, while dragging |
+| `drag/snap_searches_per_sec` | yes | How often `Rules.legal_positions` runs for the drag. Since #316 that's once per drag, at its start; the touch-moves reuse the cached spots and only re-project them when the camera moves. |
+| `drag/snap_search_usec` | yes | How long the last `Rules.legal_positions` took, in µs, while dragging (the one at the drag's start). Worth watching for #355: the first frame of a drag now costs about 121 ms on device. |
+| `sky/falling` | no | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
+| `sky/crossfading` | yes | 1 while a season or time-of-day crossfade runs, else 0 |
+| `sky/shape_rebuilds_per_sec` | yes | Sky canvas items redrawn, each of which rebuilds its shapes on the CPU (#314, #318): the backdrop's gradient, each backdrop part (`DrawUtil.Part`) and the weather layer. Since #314 the gradient and most parts redraw only on a view, crossfade or size change; each frame only the weather, plus the aurora, birds and Santa when they show, redraw. Under Reduce Motion it is 0 while nothing changes. Every visible view counts, so Home over the game counts both. |
+| `island/mesh_rebuilds_per_sec` | yes | Island top mesh rebuilds. Since #317 the mesh is built once when the game screen sets up, and a sky change or crossfade only recolours its materials, so this reads 0 during play. |
+| `ui/label_updates_per_sec` | yes | Label text, label colour and on-screen modulate writes from the game screen and sky text (#319). Writes, not changes, so a value written every frame unchanged still counts. |
+| `frame/max_fps` | as `target_fps` | The cap `FramePacer` set (`Engine.max_fps`), for #315 |
+| `frame/tweens` | yes | Tweens running. A count that keeps climbing is a leak. |
 
 ## 4. Benchmark scene (debug builds)
 
@@ -106,7 +114,7 @@ Before the first run, a short warm-up pass goes through every phase without meas
 | `sky` | 20% | Winter night with Santa and snow. It crossfades to a fall sunrise (leaves) and back, which covers the sky, weather and island crossfades. The tower is empty. |
 | `tower_full` | 15% | A nearly full tower (356 of 432 cubes, no full line). It turns four quarter turns and is sliced for the second half. |
 | `clear` | 20% | One move that clears 9 lines (a 4-long bar on the floor), repeated as soon as the last clear has played |
-| `drag` | 25% | An L, S and T piece, each dragged in turn over a mid-game tower (25 seeded random moves) along a fixed loop, with the tower sliced. The snap search runs every frame, and the ghost and faded cubes show. |
+| `drag` | 25% | An L, S and T piece, each dragged in turn over a mid-game tower (25 seeded random moves) along a fixed loop, with the tower sliced. Each drag runs one snap search at its start (#316) and re-projects the cached spots as the camera moves, and the ghost and faded cubes show. |
 | `crumble` | 20% | The loss crumble of the nearly full tower, repeated |
 
 While it runs, the perf monitor files frames under `bench_<phase>` (`bench_warmup` for the warm-up), so they show up in the `[perf]` lines and `user://perf.csv` like any other screen. At the end it prints a table to the console:
@@ -211,6 +219,8 @@ To fill in from scenarios A–D on a phone. These are debug builds with the moni
 
 Numbers from `perf.csv` are the median of the scenario's 5-second windows, with the range in brackets. The first window after a launch is skipped.
 
+`cpu avg ms` is the field to compare, not `busy avg ms` — see the `busy` and `cpu` rows in section 2. The 2026-11-28 and 2026-12-03 rows predate `cpu_ms` in the log (#353), so theirs is derived per window as `process_ms + root_cpu_ms + tower_cpu_ms`, which is what the field now records. The 2026-11-26 rows have no usable `process_ms`, so they have none.
+
 **First pass (2026-11-26 and 2026-11-28): use with care.** These rows are something to work from, not a clean baseline:
 
 - **Metal API Validation was on** (Xcode's default for a Debug run). In the Time Profiler traces, 70–75% of CPU samples pass through the validation layer, so busy times are inflated, most of all on draw-heavy screens like Home. Turn it off for the clean re-run (Product › Scheme › Edit Scheme › Run › Diagnostics).
@@ -219,24 +229,58 @@ Numbers from `perf.csv` are the median of the scenario's 5-second windows, with 
 - **Energy impact** comes from the Power Profiler's per-subsystem impact (CPU / GPU / display). Only one run recorded it, and its perf data wasn't downloaded. The phone was charging during that run (0.0 %/hr drain, brightness 17%), so it has no battery drop either.
 - **Scenario setup varied.** The 2026-11-28 A run was a fresh game (tutorial, 4 cubes), so it's lighter than the 2026-11-26 run. A and C on 2026-11-28 share one launch, told apart by `scene`. That container had no `settings.json`, so its sky is unknown.
 
-| Date | Device | iOS | Commit | Session | Sky | Scenario | fps (cap) | busy avg ms | busy p95 ms | draws | render gpu ms | tower gpu ms | Energy impact | Thermal | Battery drop |
-| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:25:36 | winter night, Christmas | A. Idle game | 30.0 (30) | 27.5 (27.2–29.7) | 27.7 (27.5–33.3) | 536 (534–645) | — | — | — | — | — |
-| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:29:53 | winter night, Christmas | B. Home | 13.3 (11.4–15.0) (30) | 74.1 (62.4–84.5) | 75.9 (63.7–87.8) | 1897 (1894–2114) | — | — | — | — | — |
-| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | not downloaded | winter night, Christmas | B. Home (Power Profiler, 23:51) | — | — | — | — | — | — | CPU 2.0, GPU 1.0, display 1.9 | Nominal | — (charging) |
-| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:44:22 | winter night, Christmas | C. Dragging | 48.8 (40.0–53.2) (120) | 17.8 (16.9–20.7) | 21.0 (17.8–22.4) | 627 (597–707) | — | — | — | — | — |
-| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:17:31 | unknown | B. Home | 23.8 (15.7–30.2) (30) | 38.2 (27.8–60.3) | 51.3 (33.2–67.2) | 1110 (778–1582) | — | — | — | Nominal → Fair after ~2 min | — |
-| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:53:15 | unknown | A. Idle game (fresh game) | 30.0 (30) | 16.2 (10.9–29.7) | 17.4 (11.4–33.2) | 410 | — | — | — | Nominal | — |
-| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:53:15 | unknown | C. Dragging | 65.9 (63.6–80.3) (120) | 11.7 (11.6–11.9) | 12.6 (12.4–13.9) | 472 | — | — | — | Nominal → Fair at the drop | — |
+| Date | Device | iOS | Commit | Session | Sky | Scenario | fps (cap) | busy avg ms | busy p95 ms | cpu avg ms | draws | render gpu ms | tower gpu ms | Energy impact | Thermal | Battery drop |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:25:36 | winter night, Christmas | A. Idle game | 30.0 (30) | 27.5 (27.2–29.7) | 27.7 (27.5–33.3) | — | 536 (534–645) | — | — | — | — | — |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:29:53 | winter night, Christmas | B. Home | 13.3 (11.4–15.0) (30) | 74.1 (62.4–84.5) | 75.9 (63.7–87.8) | — | 1897 (1894–2114) | — | — | — | — | — |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | not downloaded | winter night, Christmas | B. Home (Power Profiler, 23:51) | — | — | — | — | — | — | — | CPU 2.0, GPU 1.0, display 1.9 | Nominal | — (charging) |
+| 2026-11-26 | iPhone 15 Pro | 27.2.1 | `85671c5`? | 23:44:22 | winter night, Christmas | C. Dragging | 48.8 (40.0–53.2) (120) | 17.8 (16.9–20.7) | 21.0 (17.8–22.4) | — | 627 (597–707) | — | — | — | — | — |
+| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:17:31 | unknown | B. Home | 23.8 (15.7–30.2) (30) | 38.2 (27.8–60.3) | 51.3 (33.2–67.2) | 0.38 (0.22–0.56) | 1110 (778–1582) | — | — | — | Nominal → Fair after ~2 min | — |
+| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:53:15 | unknown | A. Idle game (fresh game) | 30.0 (30) | 16.2 (10.9–29.7) | 17.4 (11.4–33.2) | 0.19 (0.18–0.21) | 410 | — | — | — | Nominal | — |
+| 2026-11-28 | iPhone 15 Pro | 27.2.1 | `dfe1a59`? | 22:53:15 | unknown | C. Dragging | 65.9 (63.6–80.3) (120) | 11.7 (11.6–11.9) | 12.6 (12.4–13.9) | 0.22 (0.18–0.24) | 472 | — | — | — | Nominal → Fair at the drop | — |
+| 2026-12-03 | iPhone 15 Pro | 27.2.1 | not recorded | 21:14:55 | unknown | A. Idle game (fresh game) | 30.0 (30) | 28.8 (28.5–62.0) | 29.9 (29.4–33.4) | 0.24 (0.22–0.25) | 370 (366–376) | — | — | — | — | — |
+| 2026-12-03 | iPhone 15 Pro | 27.2.1 | not recorded | 21:19:12 | unknown | B. Home | 30.0 (29.9–30.0) (30) | 31.8 (31.6–32.0) | 32.2 (31.9–32.5) | 0.29 (0.28–0.30) | 710 (701–721) | — | — | — | — | — |
+| 2026-12-03 | iPhone 15 Pro | 27.2.1 | not recorded | 21:19:12 | unknown | C. Dragging | 60.0 (56.8–60.0) (60) | 13.8 (13.4–15.1) | 16.1 (16.1–16.4) | 0.20 (0.20–0.89) | 524 (521–528) | — | — | — | — | — |
 
 What these first rows show so far (details in #324):
 
 - **Home is the heaviest screen.** It's often below its 30 fps cap, with ~800–2100 draw calls. The Time Profiler puts most of the main thread in GDScript `_draw()` polygon redraws, plus a new vertex buffer for each polygon every frame (#314, #318).
 - **The 3D tower barely registers.** It's ~0.2% of CPU samples in A and C, which makes #313 the least urgent fix.
-- **Idle busy time steps up without more work.** In the 2026-11-28 A run, busy goes ~11 → ~18 → ~27.5 ms with flat draw calls and the same CPU sample rate, so the main thread is waiting, probably on the GPU. Still unexplained.
-- **Dragging can't reach 120 fps** and keeps the main thread ~88% busy (#315, #316). These rows predate #315, which lowered the active cap (`FramePacer.ACTIVE_FPS`) from 120 to 60, so later drag rows should show a cap of (60).
+- **Idle busy time steps up without more work — explained, and it is the metric.** In the 2026-11-28 A run, busy goes ~11 → ~18 → ~27.5 → ~29.7 ms over three minutes with draw calls pinned at exactly 410 and primitives at 68 719 the whole time. `busy_ms` is wall time to `frame_post_draw`, so it counts waiting; the derived `cpu` for those same windows is 0.19 ms and flat. The 2026-12-03 A run sits at 28.8 ms from its first window, which is the same plateau reached at once instead of slowly. Nothing was getting slower: the main thread was parked, and the number was measuring the parking. `cpu_ms` and `wait_ms` (#353) now separate the two.
+- **Dragging can't reach 120 fps** and keeps the main thread ~88% busy (#315, #316). These rows predate #315, which lowered the active cap (`FramePacer.ACTIVE_FPS`) from 120 to 60; the 2026-12-03 drag row shows the cap of (60).
 
 ## Findings
+
+### 2026-12-03 device run, after Steps 3 and 4 (#34)
+
+The second pass on the iPhone 15 Pro, after all of #313–#320 landed on `main` on 2026-11-29. Scenarios A, B and C; **D was not run**, so #34's "no thermal throttle over a 10-minute session" still has no evidence either way. The commit was not recorded, there was no `settings.json` in the container so the sky is unknown, and Metal API Validation was not confirmed off — so the same care as the first pass applies.
+
+**Read `cpu`, not `busy`.** Every scene's real CPU work is flat or better, while `busy` tells three different stories:
+
+| Scenario | cpu before → after | busy before → after | draws before → after |
+| --- | ---: | ---: | ---: |
+| A. Idle game (fresh both times) | 0.19 → 0.24 ms | 11.6 → 28.8 ms | 410 → 370 |
+| B. Home | 0.38 → 0.29 ms | 38.2 → 31.8 ms | 1110 → 710 |
+| C. Dragging | 0.22 → 0.20 ms | 11.7 → 13.8 ms | 472 → 524 |
+
+Home's CPU work fell 24% and dragging's 7%. Idle rose 0.05 ms in absolute terms, with 64% fewer primitives on screen. The 2.5x "regression" in idle `busy` is the metric, not the game: see the idle-busy bullet under [Device](#device) above.
+
+**What the counters settle.** Scenario A and C were both nearly empty towers (`solid_cubes` 0 → 4), so they are comparable.
+
+- **#338 works.** Idle `tower_renders_per_sec` 29.99 → **1.00**, which is the checkbox exactly ("about 30 to about 1"). During a drag it reads 59.97, so it still renders every frame while something moves. Its memory saving is real too: idle texture 35.7 → 26.1 MiB, video 140.5 → 127.2 MiB, static 94.0 → 87.8 MiB.
+- **#335 works.** Drag `target_fps` 120 → **60**, and the pacing is transformed: `frame_ms` was 12.5–15.7 ms and wandering 63–80 fps, and is now pinned at 16.667 in every window. A lower number, delivered far more evenly.
+- **Home holds its cap.** fps 26.6 (19.2–30.0) → 29.99 (29.94–30.00), frame p95 51.4 → 33.4 ms, and the 779↔1574 draw-call oscillation from the sky crossfades is gone — draws now sit at 710 (701–721) every window. Primitives rose 34.1k → 43.0k, which is batching: 36% fewer, larger draw calls.
+- **No leaks.** `orphan_nodes` 0 in every window of both sessions, `objects` flat within each.
+- **#336, #339, #343 and #345 could not be checked.** Their counters were not in `perf.csv` at the time (#357).
+
+**Two real regressions.**
+
+- **The first frame of a drag costs about 121 ms** (#355): `frame_ms_max` 17.7 → 121.4 and `tower_cpu_ms` 0.027 → 0.713 on the first drag window, where the worst drag frame in the whole 2026-11-28 scenario was 34.7 ms. About seven dropped frames on first touch. The shape matches #316 moving the snap search to the drag's start.
+- **Node count 367/370 → 717, flat in every scene** (#356), with `objects` 2597 → 2972. Not a leak — constant in both sessions, on Home and in game, with an almost-empty tower. It is the trade #314 / #318 / #339 made, turning per-frame CPU drawing into retained nodes, and it is why Home now holds 30 fps. It needs attributing and the figures in this page need to match.
+
+**One tooling problem.** `perf.csv` had a 24-field header over 246 rows of 33 fields, because the header is written once and `FIELDS` had grown since (#354, now fixed by moving a mismatched log aside). The nine undeclared columns were the ones that verify Steps 3 and 4.
+
+The Instruments traces from this run could not be read: `xctrace` 16.0 (Xcode 26.5, build 17F42) segfaults on `--toc` and on every direct `--xpath` for all of them, and they declare more runs than they carry data for. They are Time Profiler recordings — `time-profile`, `time-sample`, `device-thermal-state-intervals`, `potential-hangs`, `context-switch-sampling` — with no Metal or GPU tables, so render and tower GPU time still need a separate Metal System Trace.
 
 ### MP3 vs Ogg Vorbis music decode (#320, 2026-11-29)
 

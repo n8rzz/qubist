@@ -5,15 +5,20 @@ extends RefCounted
 
 ## Every field a sample carries, in log order. Times are in milliseconds:
 ## frame_ms from one frame to the next (the frame cap included), process_ms
-## the nodes' _process work, busy_ms everything the CPU does for the frame
-## (process, drawing and handing the frame to the GPU), and the viewports'
-## CPU and GPU render times. Then the engine's object counts and render
-## memory in MiB, which climb when something leaks, and the main qubist/*
-## custom monitors (#327).
+## the nodes' _process work, and busy_ms the whole window from the start of
+## the frame to the end of drawing. busy_ms is wall time, so it also counts
+## any wait on the driver, the GPU or present: at a fixed frame cap it goes
+## UP as the work goes down (#353). cpu_ms is the work on its own (process
+## plus the viewports' measured render CPU) and wait_ms is the rest of
+## busy_ms, so compare cpu_ms, not busy_ms. Then the viewports' CPU and GPU
+## render times, the engine's object counts and render memory in MiB, which
+## climb when something leaks, and the qubist/* custom monitors (#327).
 const FIELDS: Array[String] = [
 	"frame_ms",
 	"process_ms",
 	"busy_ms",
+	"cpu_ms",
+	"wait_ms",
 	"draw_calls",
 	"primitives",
 	"root_cpu_ms",
@@ -30,10 +35,17 @@ const FIELDS: Array[String] = [
 	"buffer_mb",
 	"solid_cubes",
 	"snap_origins",
+	"snap_searches_per_sec",
+	"snap_search_usec",
 	"tower_renders_per_sec",
+	"sky_shape_rebuilds_per_sec",
+	"sky_crossfading",
+	"island_mesh_rebuilds_per_sec",
+	"label_updates_per_sec",
+	"tweens",
 ]
 ## Fields that also get a p95 and a max.
-const SPREAD_FIELDS: Array[String] = ["frame_ms", "process_ms", "busy_ms"]
+const SPREAD_FIELDS: Array[String] = ["frame_ms", "process_ms", "busy_ms", "cpu_ms"]
 
 var scene := ""
 ## Field name to an Array of floats. Not packed arrays: those are copied on
@@ -108,7 +120,8 @@ static func describe(s: Dictionary) -> String:
 	return (
 		(
 			"%s %.1fs %.0ffps (cap %.0f) frame %.1f/%.1f/%.1fms process %.2f/%.2fms"
-			+ " busy %.2f/%.2fms draws %.0f prims %.0f render cpu %.2f gpu %.2fms tower cpu %.2f gpu %.2fms"
+			+ " busy %.2f/%.2fms cpu %.2f/%.2fms wait %.2fms"
+			+ " draws %.0f prims %.0f render cpu %.2f gpu %.2fms tower cpu %.2f gpu %.2fms"
 			+ " renders %.0f/s cubes %.0f snaps %.0f"
 			+ " nodes %.0f objects %.0f orphans %.0f mem tex %.1f video %.1f buf %.1fMiB"
 		)
@@ -124,6 +137,9 @@ static func describe(s: Dictionary) -> String:
 			s.process_ms_p95,
 			s.busy_ms,
 			s.busy_ms_p95,
+			s.cpu_ms,
+			s.cpu_ms_p95,
+			s.wait_ms,
 			s.draw_calls,
 			s.primitives,
 			s.root_cpu_ms,

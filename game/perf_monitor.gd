@@ -1,9 +1,9 @@
 extends Node
 ## Measures how hard the game works the device (#321), in debug builds only.
 ##
-## Every frame it samples the frame time, the process and busy time, draw
-## calls and primitives, the CPU and GPU render time of the root and the
-## tower viewports, node and object counts, render memory, and the main
+## Every frame it samples the frame time, the process, busy, CPU and wait
+## time, draw calls and primitives, the CPU and GPU render time of the root
+## and the tower viewports, node and object counts, render memory, and the
 ## qubist/* custom monitors (game/custom_monitors.gd, #327). It files each
 ## sample under the screen `scene_name` returns (home, game_idle, drag…).
 ## Every WINDOW_SECONDS it sums up each screen it saw, prints one "[perf]"
@@ -23,11 +23,20 @@ const LOG_PATH := "user://perf.csv"
 const OVERLAY_FONT_SIZE := 10
 const OVERLAY_COLOR := Color(0, 0, 0, 0.6)
 const MIB := 1048576.0
+## How many "<name>-N.csv" files to try when moving a stale log aside.
+const ROTATE_LIMIT := 100
 ## Sample field to the custom monitor it reads. 0 while it isn't registered.
 const CUSTOM_FIELDS := {
 	"solid_cubes": "qubist/tower/solid_cubes",
 	"snap_origins": "qubist/drag/snap_origins",
+	"snap_searches_per_sec": "qubist/drag/snap_searches_per_sec",
+	"snap_search_usec": "qubist/drag/snap_search_usec",
 	"tower_renders_per_sec": "qubist/tower/renders_per_sec",
+	"sky_shape_rebuilds_per_sec": "qubist/sky/shape_rebuilds_per_sec",
+	"sky_crossfading": "qubist/sky/crossfading",
+	"island_mesh_rebuilds_per_sec": "qubist/island/mesh_rebuilds_per_sec",
+	"label_updates_per_sec": "qubist/ui/label_updates_per_sec",
+	"tweens": "qubist/frame/tweens",
 }
 
 ## Returns the current screen's name as a String.
@@ -47,7 +56,8 @@ var _device := ""
 var _overlay: CanvasLayer
 var _overlay_label: Label
 var _measured: Array[RID] = []
-## When this frame started, and the last frame's busy time, in microseconds.
+## When this frame started, and the last frame's busy time (to the end of
+## drawing, so it counts waiting too, see sample()), in microseconds.
 var _frame_start_usec := 0
 var _last_busy_usec := 0
 
@@ -138,6 +148,15 @@ func sample(delta: float) -> Dictionary:
 		var rid := tower_viewport.get_viewport_rid()
 		out["tower_cpu_ms"] = RenderingServer.viewport_get_measured_render_time_cpu(rid)
 		out["tower_gpu_ms"] = RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	# busy_ms runs to frame_post_draw, so it counts any wait on the driver, the
+	# GPU or present as well as the work. Splitting it keeps a fix that cuts
+	# work from reading as a regression (#353): at a fixed cap the frame then
+	# submits sooner and waits longer, which raises busy_ms on its own.
+	var cpu: float = (
+		float(out["process_ms"]) + float(out["root_cpu_ms"]) + float(out.get("tower_cpu_ms", 0.0))
+	)
+	out["cpu_ms"] = cpu
+	out["wait_ms"] = maxf(0.0, float(out["busy_ms"]) - cpu)
 	return out
 
 
@@ -205,6 +224,11 @@ func _log_file() -> String:
 func _write_rows(summaries: Array[Dictionary]) -> void:
 	if log_path == "":
 		return
+	var header := _header()
+	# The log is appended to across launches, so a file from a build with a
+	# different FIELDS would end up with rows wider than its header (#354).
+	if FileAccess.file_exists(log_path) and not _header_matches(header):
+		_rotate_log()
 	var is_new := not FileAccess.file_exists(log_path)
 	var file := FileAccess.open(log_path, FileAccess.WRITE if is_new else FileAccess.READ_WRITE)
 	if file == null:
@@ -213,14 +237,49 @@ func _write_rows(summaries: Array[Dictionary]) -> void:
 		return
 	file.seek_end()
 	if is_new:
-		var header := PackedStringArray(["session", "t", "device"])
-		header.append_array(PerfWindow.columns())
 		file.store_csv_line(header)
 	for s in summaries:
 		var row := PackedStringArray([_session, "%.1f" % elapsed, _device])
 		row.append_array(PerfWindow.csv_cells(s))
 		file.store_csv_line(row)
 	file.close()
+
+
+## The CSV header this build writes.
+func _header() -> PackedStringArray:
+	var out := PackedStringArray(["session", "t", "device"])
+	out.append_array(PerfWindow.columns())
+	return out
+
+
+## True when the log already on disk starts with `header`.
+func _header_matches(header: PackedStringArray) -> bool:
+	var file := FileAccess.open(log_path, FileAccess.READ)
+	if file == null:
+		return false
+	var first := file.get_csv_line()
+	file.close()
+	return first == header
+
+
+## Moves the log to the first free "<name>-N.csv" beside it, so a new one can
+## be written with this build's header. Returns the new path, or "" if it
+## could not be moved, in which case the rows are appended as before.
+func _rotate_log() -> String:
+	var base := log_path.get_basename()
+	var ext := log_path.get_extension()
+	var dir := DirAccess.open(log_path.get_base_dir())
+	if dir == null:
+		return ""
+	for n in range(1, ROTATE_LIMIT):
+		var moved := "%s-%d.%s" % [base, n, ext]
+		if FileAccess.file_exists(moved):
+			continue
+		if dir.rename(log_path.get_file(), moved.get_file()) != OK:
+			return ""
+		print("[perf] %s has an older layout; moved it to %s" % [log_path, moved])
+		return moved
+	return ""
 
 
 func _build_overlay() -> void:

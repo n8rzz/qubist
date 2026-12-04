@@ -9,7 +9,7 @@ extends Node
 ##   tower_full  a nearly full tower, turning, then sliced
 ##   clear       one move that clears 9 lines, over and over
 ##   drag        a piece dragged over a mid-game tower, sliced, so the snap
-##               search runs every frame and the ghost shows
+##               search runs at each drag's start (#316) and the ghost shows
 ##   crumble     the loss crumble of the nearly full tower, over and over
 ##
 ## Every phase after the sky keeps the winter night, the heaviest backdrop.
