@@ -106,11 +106,13 @@ static func label(
 	return l
 
 
-## A borderless card: `color` with rounded corners and a soft ledge `drop`
-## points deep below it.
-static func card(color: Color, radius: int, padding := Vector2.ZERO, drop: int = 3) -> StyleBoxFlat:
+## A borderless card: `color` with rounded corners and a soft `shadow` ledge
+## `drop` points deep below it.
+static func card(
+	color: Color, radius: int, padding := Vector2.ZERO, drop: int = 3, shadow: Color = CARD_SHADOW
+) -> StyleBoxFlat:
 	var b := box(color, radius, padding)
-	b.shadow_color = CARD_SHADOW
+	b.shadow_color = shadow
 	b.shadow_size = 1
 	b.shadow_offset = Vector2(0, drop)
 	return b
@@ -123,6 +125,34 @@ static func style_card_button(b: Button, radius: int, padding := Vector2.ZERO) -
 	b.add_theme_stylebox_override("hover", card(CARD_HOVER, radius, padding))
 	b.add_theme_stylebox_override("pressed", card(CARD_PRESSED, radius, padding, 1))
 	b.add_theme_stylebox_override("disabled", card(WHITE, radius, padding))
+
+
+## Sets a button's normal, hover and pressed styles to a raised key: a `face`
+## over a solid `ledge` `drop` points deep, which shrinks to a single point
+## while pressed. Hover lightens the face and pressed darkens it.
+static func style_raised_button(
+	b: Button, face: Color, ledge: Color, radius: int, drop: int = 4
+) -> void:
+	b.add_theme_stylebox_override("normal", card(face, radius, Vector2.ZERO, drop, ledge))
+	b.add_theme_stylebox_override(
+		"hover", card(face.lightened(0.06), radius, Vector2.ZERO, drop, ledge)
+	)
+	b.add_theme_stylebox_override(
+		"pressed", card(face.darkened(0.08), radius, Vector2.ZERO, 1, ledge)
+	)
+
+
+## A raised button `height` points tall, styled by style_raised_button()
+## (#243): the one builder behind Home's New game and Continue, the game-over
+## card's Play again and primary text buttons.
+static func raised_button(
+	face: Color, ledge: Color, radius: int, height: int, drop: int = 4
+) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = height
+	style_raised_button(b, face, ledge, radius, drop)
+	return b
 
 
 ## A white icon tile. Pass `radius` = side / 2 for a round button. In a row
@@ -303,22 +333,16 @@ static func text_button(text: String, font_size: int, primary := false) -> Butto
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(state, fg)
 	if primary:
-		b.add_theme_stylebox_override("normal", accent_key(22))
-		b.add_theme_stylebox_override("hover", accent_key(22, SKY_ACCENT.lightened(0.06)))
-		b.add_theme_stylebox_override("pressed", accent_key(22, SKY_ACCENT.darkened(0.08), 1))
+		style_raised_button(b, SKY_ACCENT, ACCENT_LEDGE, 22)
 	else:
 		style_card_button(b, 22)
 	return b
 
 
-## The teal primary face with its dark ledge `drop` points deep, shared by
-## primary buttons and the swiper's chosen axis.
+## The teal primary face with its dark ledge `drop` points deep, for the
+## swiper's chosen axis. Buttons take the same face from raised_button().
 static func accent_key(radius: int, face: Color = SKY_ACCENT, drop: int = 4) -> StyleBoxFlat:
-	var style := box(face, radius)
-	style.shadow_color = ACCENT_LEDGE
-	style.shadow_size = 1
-	style.shadow_offset = Vector2(0, drop)
-	return style
+	return card(face, radius, Vector2.ZERO, drop, ACCENT_LEDGE)
 
 
 ## One choice of a segmented toggle: `on_style` and `on_color` text while
