@@ -3,6 +3,13 @@ extends "res://tests/q_test.gd"
 const SkyBackdrop := preload("res://game/sky_backdrop.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const DrawUtil := preload("res://game/draw_util.gd")
+const SkyClock := preload("res://core/sky_clock.gd")
+
+## #356: every part is built once in _init() and kept for the life of the
+## screen, so a backdrop's child count is fixed. tests/smoke_main.gd's node
+## budget and the figures in docs/performance.md are built on it, so keep
+## all three in step.
+const PARTS_PER_BACKDROP := 116
 
 
 ## Where cloud `index`'s first puff sits on screen, `seconds` in.
@@ -223,3 +230,43 @@ func test_aurora_splits_every_quad() -> void:
 	var row := SkyBackdrop.AURORA_STEPS + 1
 	for i in indices:
 		check(i >= 0 and i < 3 * row, "index %d is on a band" % i)
+
+
+func test_a_backdrop_holds_a_fixed_number_of_parts() -> void:
+	var backdrop := _still_backdrop("spring", "day")
+	# Per view slot: the sun's glow, rays and disk, the stars, the aurora,
+	# the moon's glow and body, the birds and the mist banks. Shared by both
+	# slots: the clouds and Santa.
+	var per_slot := 3 + SkyBackdrop.STAR_COUNT + 1 + 2 + 1 + SkyBackdrop.MIST.size()
+	var want: int = SkyBackdrop.SLOTS * per_slot + SkyBackdrop.CLOUDS.size() + 1
+	check_eq(want, PARTS_PER_BACKDROP, "the parts a backdrop is made of")
+	check_eq(backdrop.get_child_count(), PARTS_PER_BACKDROP, "parts under the backdrop")
+	for child in backdrop.get_children():
+		check(child is DrawUtil.Part, "a backdrop's children are all parts, not %s" % child)
+	check_eq(backdrop._back.size(), SkyBackdrop.SLOTS, "one back slot per view")
+	check_eq(backdrop._front.size(), SkyBackdrop.SLOTS, "one front slot per view")
+	_done(backdrop)
+
+
+## Views, crossfades and Christmas move, fade and repaint the parts that are
+## already there (#314). None of them builds another one, and none is freed
+## when a view stops using it, so the node count can't drift (#356).
+func test_views_and_crossfades_never_add_or_free_parts() -> void:
+	var backdrop := _still_backdrop("spring", "day")
+	for christmas in [false, true]:
+		SkyView.christmas = christmas
+		for season in SkyClock.SEASONS:
+			for time in SkyClock.TIMES:
+				# Not instant, so the view crossfades and both slots are in use.
+				SkyView.show(season, time)
+				backdrop.refresh()
+				check_eq(
+					backdrop.get_child_count(),
+					PARTS_PER_BACKDROP,
+					(
+						"%s %s%s left the backdrop with another part count"
+						% [season, time, " at Christmas" if christmas else ""]
+					)
+				)
+	SkyView.christmas = false
+	_done(backdrop)

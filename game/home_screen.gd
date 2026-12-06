@@ -103,7 +103,7 @@ func _init() -> void:
 
 	var buttons := VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
-	new_game_button = _button(62, 22, UI.SKY_ACCENT, ACCENT_SHADOW, 4)
+	new_game_button = UI.raised_button(UI.SKY_ACCENT, ACCENT_SHADOW, 22, 62)
 	new_game_button.text = "New game"
 	new_game_button.add_theme_font_size_override("font_size", 22)
 	new_game_button.add_theme_font_override("font", UI.title_font(600))
@@ -112,7 +112,7 @@ func _init() -> void:
 	new_game_button.pressed.connect(func(): new_game_pressed.emit())
 	buttons.add_child(new_game_button)
 
-	continue_button = _button(54, 20, Color.WHITE, CARD_SHADOW, 3)
+	continue_button = UI.raised_button(Color.WHITE, CARD_SHADOW, 20, 54, 3)
 	continue_button.tooltip_text = "Continue your last game"
 	var parts := HBoxContainer.new()
 	parts.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -181,23 +181,3 @@ func _best_pill() -> Control:
 	pill.add_child(row)
 	SkyView.by_night(pill)
 	return pill
-
-
-## A raised button: `color` with a solid `shadow` ledge `drop` points deep,
-## which shrinks while pressed.
-func _button(height: int, radius: int, color: Color, shadow: Color, drop: int) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.y = height
-	b.add_theme_stylebox_override("normal", _card(color, radius, shadow, drop))
-	b.add_theme_stylebox_override("hover", _card(color.lightened(0.06), radius, shadow, drop))
-	b.add_theme_stylebox_override("pressed", _card(color.darkened(0.08), radius, shadow, 1))
-	return b
-
-
-static func _card(color: Color, radius: int, shadow: Color, drop: int) -> StyleBoxFlat:
-	var b := UI.box(color, radius)
-	b.shadow_color = shadow
-	b.shadow_size = 1
-	b.shadow_offset = Vector2(0, drop)
-	return b
