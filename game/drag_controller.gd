@@ -5,6 +5,10 @@ extends RefCounted
 ## The game screen routes input here and does the placing itself, when
 ## `dropped` fires. Reads the screen's game, tower and widgets through `host`,
 ## since the game is replaced on every new game.
+##
+## The legal spots are searched for once per drag, not per touch-move (#316),
+## and prepare() does that search ahead of the drag, on the game screen's
+## quiet frames, so the drag's first frame costs almost nothing (#355).
 
 ## The ghost moved, appeared or went away, so the blocks need redrawing.
 signal target_changed
@@ -33,18 +37,31 @@ var allowed_origins = null
 ## Times the cached snap centers were projected to the screen: once per drag,
 ## plus once each time the camera moved mid-drag. For the tests.
 var projections := 0
+## Drags that started from spots prepare() had already worked out, so no
+## search ran on the drag's first frame (#355). For the tests.
+var prepared_starts := 0
 var _index := -1
 var _has_target := false
 var _target := Vector3i.ZERO
 ## The dragged piece's legal origins (before `allowed_origins`) and their
-## piece centers in world space, worked out once in start(): the grid can't
-## change during a drag (#316).
+## piece centers in world space, worked out once per drag: the grid can't
+## change during a drag (#316). Usually prepare() worked them out before the
+## drag began (#355). Never changed in place; see clear().
 var _legal: Array[Vector3i] = []
 var _centers := PackedVector3Array()
 ## `_centers` projected into the tower viewport, and the camera state they
 ## were projected with. Projected again only when that state changes.
 var _points := PackedVector2Array()
 var _points_view: Array = []
+## Spots worked out before the drag by prepare(), so its first frame doesn't
+## pay for the search (#355): piece to [origins, centers], as _spots()
+## returns them. Held by reference, never changed in place, so start() can
+## take them without a copy.
+var _ready_spots := {}
+## The grid revision (Grid.revision) `_ready_spots` was worked out from. The
+## whole lot is dropped as soon as the tower changes, since a search only
+## holds for the grid it ran on.
+var _ready_revision := -1
 
 
 func _init(screen) -> void:
@@ -56,12 +73,15 @@ func is_dragging() -> bool:
 
 
 func start(index: int, finger: Vector2) -> void:
+	var started := Time.get_ticks_usec() if PerfCounters.enabled else 0
 	_index = index
 	host.drag_preview.set_piece(host.game.tray[index], host.tower.rig.view_step())
 	host.drag_preview.visible = true
 	host.tray_previews[index].modulate.a = 0.25
 	_cache_snaps(host.game.tray[index])
 	update(finger)
+	if PerfCounters.enabled:
+		PerfCounters.set_value(PerfCounters.DRAG_START_USEC, Time.get_ticks_usec() - started)
 
 
 func update(finger: Vector2) -> void:
@@ -108,8 +128,10 @@ func clear() -> void:
 		host.tray_previews[_index].modulate.a = 1.0
 	_index = -1
 	_has_target = false
-	_legal.clear()
-	_centers.clear()
+	# Dropped, not emptied: the spots may be an entry of `_ready_spots`, and
+	# clearing one in place would empty the prepared entry with it.
+	_legal = []
+	_centers = PackedVector3Array()
 	_points.clear()
 	_points_view = []
 	if host.drag_preview != null:
@@ -154,23 +176,65 @@ func snap_origins(piece) -> Array[Vector3i]:
 	return out
 
 
-## Rules.legal_positions, timed and counted for the snap monitors.
-func _legal_positions(piece) -> Array[Vector3i]:
+## Works out one tray piece's spots before it is dragged, so the drag's first
+## frame doesn't run the search (#355). The game screen calls it on quiet
+## frames; it does at most one piece per call and returns true when it did
+## one, so a caller can tell when there is nothing left to prepare.
+##
+## Everything prepared is dropped as soon as the grid changes, so a piece
+## placed or a line cleared is never snapped against a stale tower.
+func prepare() -> bool:
+	if host.game == null or host.game.is_over:
+		return false
+	var grid = host.game.grid
+	if grid.revision != _ready_revision:
+		_ready_revision = grid.revision
+		_ready_spots = {}
+	for piece in host.game.tray:
+		if piece == null or _ready_spots.has(piece):
+			continue
+		_ready_spots[piece] = _spots(piece, PerfCounters.SPOTS_PREPARED)
+		return true
+	return false
+
+
+## Rules.legal_positions, timed and counted for the snap monitors. `count`
+## is the count to bump: a search at a drag's start or one prepare() ran
+## ahead of time.
+func _legal_positions(piece, count := PerfCounters.SNAP_SEARCHES) -> Array[Vector3i]:
 	var started := Time.get_ticks_usec() if PerfCounters.enabled else 0
 	var legal := Rules.legal_positions(host.game.grid, piece)
 	if PerfCounters.enabled:
 		PerfCounters.set_value(PerfCounters.SNAP_SEARCH_USEC, Time.get_ticks_usec() - started)
-		PerfCounters.bump(PerfCounters.SNAP_SEARCHES)
+		PerfCounters.bump(count)
 	return legal
 
 
-## Works out where `piece` may go and each spot's piece center, for the
-## whole drag. The screen points are projected on the first search.
+## Where `piece` may go and each spot's piece center in world space, as
+## [Array[Vector3i], PackedVector3Array]. Neither is changed afterwards, so
+## a prepared pair can be handed straight to a drag.
+func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Array:
+	var legal := _legal_positions(piece, count)
+	var centers := PackedVector3Array()
+	centers.resize(legal.size())
+	for i in range(legal.size()):
+		centers[i] = ViewMath.cells_center(piece.cells_at(legal[i]), host.config.grid_size)
+	return [legal, centers]
+
+
+## Takes the spots for `piece` for the whole drag: prepare()'s, when it got
+## to this piece and the tower hasn't changed since, or a fresh search. The
+## screen points are projected on the first search.
 func _cache_snaps(piece) -> void:
-	_legal = _legal_positions(piece)
-	_centers.resize(_legal.size())
-	for i in range(_legal.size()):
-		_centers[i] = ViewMath.cells_center(piece.cells_at(_legal[i]), host.config.grid_size)
+	var ready: Array = []
+	if _ready_revision == host.game.grid.revision:
+		ready = _ready_spots.get(piece, [])
+	if ready.is_empty():
+		ready = _spots(piece)
+	else:
+		prepared_starts += 1
+	_legal = ready[0]
+	_centers = ready[1]
 	_points.clear()
 	_points_view = []
 

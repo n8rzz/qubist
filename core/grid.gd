@@ -6,6 +6,10 @@ extends RefCounted
 var width: int
 var depth: int
 var height: int
+## Goes up by one on every change to the cells, so work cached from the grid
+## can tell that the tower has moved on (#355). It never goes back, so two
+## different towers never share a number.
+var revision := 0
 
 var _cells := PackedByteArray()
 
@@ -37,7 +41,12 @@ func is_filled(c: Vector3i) -> bool:
 
 func set_filled(c: Vector3i, filled: bool) -> void:
 	assert(in_bounds(c), "Cell %s is outside the grid" % c)
-	_cells[_index(c)] = 1 if filled else 0
+	var value := 1 if filled else 0
+	var i := _index(c)
+	if _cells[i] == value:
+		return
+	_cells[i] = value
+	revision += 1
 
 
 func filled_count() -> int:
@@ -60,6 +69,7 @@ func filled_cells() -> Array[Vector3i]:
 
 func clear_all() -> void:
 	_cells.fill(0)
+	revision += 1
 
 
 ## Flat list of 0/1 values, x fastest, then y, then h. JSON-safe.
@@ -74,6 +84,7 @@ func load_array(values: Array) -> void:
 	)
 	for i in range(_cells.size()):
 		_cells[i] = 1 if int(values[i]) != 0 else 0
+	revision += 1
 
 
 func _index(c: Vector3i) -> int:

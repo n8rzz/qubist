@@ -18,12 +18,14 @@ extends RefCounted
 ## Count names, so hooks and the monitor can't drift apart.
 const TOWER_RENDERS := "tower_renders"
 const SNAP_SEARCHES := "snap_searches"
+const SPOTS_PREPARED := "spots_prepared"
 const SKY_SHAPE_REBUILDS := "sky_shape_rebuilds"
 const ISLAND_MESH_REBUILDS := "island_mesh_rebuilds"
 const LABEL_UPDATES := "label_updates"
 ## Value names.
 const SNAP_ORIGINS := "snap_origins"
 const SNAP_SEARCH_USEC := "snap_search_usec"
+const DRAG_START_USEC := "drag_start_usec"
 ## Frame total names.
 const SKY_FALLING := "sky_falling"
 

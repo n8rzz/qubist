@@ -188,6 +188,9 @@ func _ready() -> void:
 	if not resume_game():
 		new_game()
 	show_home()
+	# After the first blocks are drawn, so the real fill doesn't end the pass
+	# before it has drawn a frame (#355).
+	tower.warm_passes()
 	if OS.is_debug_build():
 		var args := OS.get_cmdline_args()
 		args.append_array(OS.get_cmdline_user_args())
@@ -300,7 +303,24 @@ func _process(delta: float) -> void:
 	if drag.is_dragging() or tower.is_animating() or tower.rig.is_turning() or SkyView.is_fading():
 		FramePacer.mark_active()
 	FramePacer.update()
+	if _can_prepare_spots():
+		drag.prepare()
 	_update_tower_rendering(delta)
+
+
+## Whether this frame is quiet enough to work out the next drag's snap spots
+## (#355): one tray piece a frame while nothing is being dragged or animated,
+## so the drag's own first frame doesn't run the search. An idle frame has
+## almost no other work in it (see docs/performance.md), and everything
+## prepared is dropped as soon as the grid changes.
+func _can_prepare_spots() -> bool:
+	return (
+		not drag.is_dragging()
+		and not game.is_over
+		and not tower.is_animating()
+		and not tower.is_crumbling()
+		and not tower.rig.is_turning()
+	)
 
 
 ## Lets the tower's SubViewport draw only on the frames that need it (#313):
@@ -309,11 +329,14 @@ func _process(delta: float) -> void:
 ## from the update mode set here.
 func _update_tower_rendering(delta: float) -> void:
 	var active := FramePacer.current_target() == FramePacer.ACTIVE_FPS
-	var mode := (
-		SubViewport.UPDATE_WHEN_VISIBLE
-		if tower.should_render(active, delta)
-		else SubViewport.UPDATE_DISABLED
-	)
+	var wanted := tower.should_render(active, delta)
+	if tower.is_warming():
+		# The warm-up pass (#355) has to draw while Home still covers the
+		# game, where UPDATE_WHEN_VISIBLE would draw nothing. UPDATE_ONCE
+		# clears itself on the renderer's side, so set it every frame.
+		tower_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		return
+	var mode := SubViewport.UPDATE_WHEN_VISIBLE if wanted else SubViewport.UPDATE_DISABLED
 	if tower_viewport.render_target_update_mode != mode:
 		tower_viewport.render_target_update_mode = mode
 

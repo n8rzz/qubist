@@ -31,6 +31,8 @@ const CUSTOM_FIELDS := {
 	"snap_origins": "qubist/drag/snap_origins",
 	"snap_searches_per_sec": "qubist/drag/snap_searches_per_sec",
 	"snap_search_usec": "qubist/drag/snap_search_usec",
+	"spots_prepared_per_sec": "qubist/drag/spots_prepared_per_sec",
+	"drag_start_usec": "qubist/drag/start_usec",
 	"tower_renders_per_sec": "qubist/tower/renders_per_sec",
 	"sky_shape_rebuilds_per_sec": "qubist/sky/shape_rebuilds_per_sec",
 	"sky_crossfading": "qubist/sky/crossfading",

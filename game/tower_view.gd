@@ -76,6 +76,14 @@ const SWEEP_CAP_LIFT := 0.004
 ## cubes; main.gd times the clear's sound and haptics by it.
 const LAND_SECONDS := ClearBurst.LAND_SECONDS
 
+# The warm-up pass (#355), see warm_passes().
+## Frames the warm-up geometry is drawn for. Two, so a viewport that has just
+## been shown still gets a drawn frame (#359).
+const WARM_FRAMES := 2
+## How big the warm-up geometry is, in cubes. Small enough to cover no pixel,
+## large enough not to be a degenerate shape the renderer may throw away.
+const WARM_SIZE := 0.002
+
 var grid_size := Vector3i(6, 6, 12)
 var rig: CameraRig
 
@@ -111,6 +119,9 @@ var _island: FloatingIsland
 var _sun_yaw := NAN
 ## Decides which frames the SubViewport draws (#313).
 var _render := TowerRender.new()
+## Frames left of the warm-up pass; 0 when none is running. See
+## warm_passes().
+var _warm_frames := 0
 
 
 func setup(size: Vector3i) -> void:
@@ -146,6 +157,11 @@ func setup(size: Vector3i) -> void:
 	_sweep.mesh = ImmediateMesh.new()
 	_sweep.material_override = _sweep_material
 	_sweep.visible = false
+	# Sized once, for every cell the grid can hold, so a fill only moves the
+	# visible count and never grows the buffer mid-game (#355).
+	for node in [_solid, _behind, _faded]:
+		node.multimesh.instance_count = size.x * size.y * size.z
+		node.multimesh.visible_instance_count = 0
 	for node in [
 		_solid,
 		_behind,
@@ -171,6 +187,12 @@ func setup(size: Vector3i) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Counted down before the frame draws, so the last count is the frame
+	# that takes the warm-up geometry away again (see warm_passes()).
+	if _warm_frames == 1:
+		_end_warm_up(true)
+	elif _warm_frames > 1:
+		_warm_frames -= 1
 	_follow_view()
 
 
@@ -205,6 +227,70 @@ func should_render(active: bool, delta: float) -> bool:
 
 func render_requested() -> bool:
 	return _render.is_requested()
+
+
+## Draws one of everything a drag turns on for the first time — the ghost's
+## shell and its lines, and a faded cube with its depth and edge passes —
+## for the next WARM_FRAMES frames, so the renderer builds those pipelines
+## while the game screen is still covered rather than on the drag's first
+## frame (#355). The geometry is WARM_SIZE across, so it covers no pixel,
+## and main.gd makes the SubViewport draw even though Home is over it.
+##
+## Call it after the first update_blocks(): a real fill of the faded cubes or
+## the ghost ends the pass, so the warm-up and the game never draw at once.
+func warm_passes() -> void:
+	# One more than the frames to draw: _process counts one down before each
+	# frame, so the last count is spent taking the geometry away again.
+	_warm_frames = WARM_FRAMES + 1
+	var at := Vector3(0, grid_size.z * 0.5, 0)
+	var mm := _faded.multimesh
+	mm.visible_instance_count = 1
+	mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * WARM_SIZE), at))
+	_build_warm_ghost(at)
+	_ghost_fill.visible = true
+	_ghost_lines.visible = true
+	request_render(_warm_frames)
+
+
+## Whether the warm-up pass still has frames to draw.
+func is_warming() -> bool:
+	return _warm_frames > 0
+
+
+## Takes the warm-up geometry away. `clear_faded` is for the countdown in
+## _process, which owns the faded cubes while the pass runs. update_blocks()
+## and show_ghost() pass false and leave them be: the first fills them
+## itself, and the second is always followed by a block refresh.
+func _end_warm_up(clear_faded: bool) -> void:
+	if _warm_frames == 0:
+		return
+	_warm_frames = 0
+	if clear_faded:
+		_fill(_faded, [])
+	(_ghost_fill.mesh as ImmediateMesh).clear_surfaces()
+	(_ghost_lines.mesh as ImmediateMesh).clear_surfaces()
+	_ghost_fill.visible = false
+	_ghost_lines.visible = false
+	request_render()
+
+
+## A sub-pixel triangle and line at `at`, for warm_passes(): the smallest
+## thing the ghost's two materials can be asked to draw.
+func _build_warm_ghost(at: Vector3) -> void:
+	var fill: ImmediateMesh = _ghost_fill.mesh
+	fill.clear_surfaces()
+	fill.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner in [Vector3.ZERO, Vector3(WARM_SIZE, 0, 0), Vector3(0, WARM_SIZE, 0)]:
+		fill.surface_set_uv(Vector2.ZERO)
+		fill.surface_add_vertex(at + corner)
+	fill.surface_end()
+	var lines: ImmediateMesh = _ghost_lines.mesh
+	lines.clear_surfaces()
+	lines.surface_begin(Mesh.PRIMITIVE_LINES)
+	lines.surface_set_color(Color.WHITE)
+	lines.surface_add_vertex(at)
+	lines.surface_add_vertex(at + Vector3(WARM_SIZE, 0, 0))
+	lines.surface_end()
 
 
 ## Shows or hides the grid ticks on the tower's border (#56).
@@ -252,6 +338,7 @@ func grid_ticks_visible() -> bool:
 ## outlines and those in `behind` (cubes behind the slice) are lighter.
 ## Draws nothing once the tower has crumbled, until clear_crumble().
 func update_blocks(cells: Array, faded: Dictionary, behind := {}) -> void:
+	_end_warm_up(false)
 	if _crumble.has_crumbled():
 		cells = []
 	var solid: Array = []
@@ -330,6 +417,7 @@ func _add_quad(mesh: ImmediateMesh, corners: Array, color: Color) -> void:
 
 ## Shows the ghost over `cells`. Only call it for a legal spot (#22).
 func show_ghost(cells: Array) -> void:
+	_end_warm_up(false)
 	_build_ghost_shell(cells)
 	_build_ghost_lines(cells)
 	_ghost_fill.visible = true
@@ -478,12 +566,12 @@ func rubble_rests() -> Array[Vector3]:
 
 ## Placed cubes drawn solid. None while the tower is crumbled.
 func solid_count() -> int:
-	return _solid.multimesh.instance_count
+	return _solid.multimesh.visible_instance_count
 
 
 ## Cubes drawn faded: the ones in front of the ghost or outside the slice.
 func faded_count() -> int:
-	return _faded.multimesh.instance_count
+	return _faded.multimesh.visible_instance_count
 
 
 ## Screen position, in this view's viewport, of a world point.
@@ -539,9 +627,15 @@ func cube_pixels() -> float:
 	return get_viewport().get_visible_rect().size.y / rig.camera.size
 
 
+## Draws `cells` in `target`. setup() sized the buffer for the whole grid, so
+## this only writes transforms and moves the visible count; growing
+## instance_count would reallocate the buffer, which the faded cubes used to
+## do on the drag's first frame (#355).
 func _fill(target: MultiMeshInstance3D, cells: Array) -> void:
 	var mm := target.multimesh
-	mm.instance_count = cells.size()
+	if mm.instance_count < cells.size():
+		mm.instance_count = cells.size()
+	mm.visible_instance_count = cells.size()
 	for i in range(cells.size()):
 		mm.set_instance_transform(i, Transform3D(Basis(), ViewMath.to_world(cells[i], grid_size)))
 
