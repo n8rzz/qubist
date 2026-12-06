@@ -19,6 +19,22 @@ const BANNER_TEXT := Palette.BANNER_TEXT
 const SCORE_POP_RISE := 56.0
 const SCORE_POP_SECONDS := 0.9
 const BANNER_SECONDS := 1.2
+## The banner's entrances, cycled so two banners in a row never animate the
+## same way (#279).
+const BANNER_POP := "pop"
+const BANNER_SWING := "swing"
+const BANNER_DROP := "drop"
+const BANNER_KINDS: Array[String] = [BANNER_POP, BANNER_SWING, BANNER_DROP]
+## The banner rests at this tilt, out to BANNER_TILT_MAX on the loudest moves.
+const BANNER_TILT := 3.0
+const BANNER_TILT_MAX := 7.0
+## A combo or streak this high gets the loudest entrance. 2 is the quietest
+## move that shows a banner at all.
+const BANNER_LOUD_LEVEL := 5
+## How far above its resting spot a dropped-in banner starts.
+const BANNER_DROP_RISE := 36.0
+## How far past its tilt a loud banner shimmies once it lands.
+const BANNER_SHIMMY := 3.0
 ## The score counter counts up to the new total over this long (#25).
 const SCORE_TICK_SECONDS := 0.5
 
@@ -27,6 +43,8 @@ var host
 ## The score the header shows; trails game.score while the counter ticks up.
 var shown_score := 0
 var _tween: Tween
+## How many banners this screen has shown; the entrance cycles with it (#279).
+var _banner_index := 0
 
 
 func _init(screen) -> void:
@@ -122,6 +140,8 @@ func show_gain(result: Dictionary) -> void:
 	var text := banner_text(result)
 	if text.is_empty():
 		return
+	var motion := banner_motion(banner_level(result), _banner_index)
+	_banner_index += 1
 	var banner := UI.label(text, 24, BANNER_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	banner.add_theme_font_override("font", UI.title_font(700))
 	var style := UI.box(BANNER_FILL, 16, Vector2(20, 8))
@@ -133,16 +153,79 @@ func show_gain(result: Dictionary) -> void:
 	banner.reset_size()
 	banner.position = Vector2(rect.get_center().x - banner.size.x * 0.5, rect.position.y + 56)
 	banner.pivot_offset = banner.size * 0.5
-	banner.rotation = deg_to_rad(-3.0)
+	banner.rotation = deg_to_rad(float(motion.tilt))
 	var bt := banner.create_tween()
 	if not UI.reduce_motion():
-		banner.scale = Vector2(0.6, 0.6)
-		bt.tween_property(banner, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(
-			Tween.EASE_OUT
-		)
-	bt.tween_interval(BANNER_SECONDS)
+		_banner_entrance(banner, bt, motion)
+	bt.tween_interval(float(motion.hold))
 	bt.tween_property(banner, "modulate:a", 0.0, 0.3)
 	bt.tween_callback(banner.queue_free)
+
+
+## Plays `motion`'s entrance on a banner that already sits in its resting spot
+## and tilt. Every kind lands on that same pose, from somewhere else, and a
+## loud one shimmies before it settles (#279).
+func _banner_entrance(banner: Label, bt: Tween, motion: Dictionary) -> void:
+	var tilt := deg_to_rad(float(motion.tilt))
+	var seconds := float(motion.seconds)
+	bt.set_parallel()
+	match String(motion.kind):
+		BANNER_DROP:
+			var rest := banner.position
+			banner.position = rest - Vector2(0.0, BANNER_DROP_RISE)
+			banner.scale = Vector2(0.9, 0.9)
+			(
+				bt
+				. tween_property(banner, "position", rest, seconds * 2.4)
+				. set_trans(Tween.TRANS_BOUNCE)
+				. set_ease(Tween.EASE_OUT)
+			)
+			_settle(bt.tween_property(banner, "scale", Vector2.ONE, seconds))
+		BANNER_SWING:
+			banner.scale = Vector2(0.85, 0.85)
+			banner.rotation = -tilt * 2.5
+			_settle(bt.tween_property(banner, "rotation", tilt, seconds * 2.0))
+			_settle(bt.tween_property(banner, "scale", Vector2.ONE, seconds))
+		_:
+			var from := float(motion.scale)
+			banner.scale = Vector2(from, from)
+			_settle(bt.tween_property(banner, "scale", Vector2.ONE, seconds))
+	bt.set_parallel(false)
+	var shimmy := float(motion.shimmy)
+	if shimmy > 0.0:
+		bt.tween_property(banner, "rotation", tilt + deg_to_rad(shimmy), 0.09)
+		bt.tween_property(banner, "rotation", tilt, 0.12).set_trans(Tween.TRANS_SINE)
+
+
+## How the next banner enters: which entrance, the tilt it rests at, the scale
+## a popped one starts from, how long the entrance and the hold take, and how
+## far it shimmies. `index` counts the banners shown so far, so the entrance
+## cycles and neighbours tilt opposite ways; `level` is the move's combo or
+## streak, so a louder move starts smaller, tilts further and holds longer.
+static func banner_motion(level: int, index: int) -> Dictionary:
+	var loud := clampf(float(level - 2) / float(BANNER_LOUD_LEVEL - 2), 0.0, 1.0)
+	var side := 1.0 if index % 2 == 0 else -1.0
+	return {
+		"kind": BANNER_KINDS[index % BANNER_KINDS.size()],
+		"tilt": -side * lerpf(BANNER_TILT, BANNER_TILT_MAX, loud),
+		"scale": lerpf(0.7, 0.45, loud),
+		"seconds": lerpf(0.18, 0.26, loud),
+		"hold": BANNER_SECONDS + 0.5 * loud,
+		"shimmy": BANNER_SHIMMY * loud,
+	}
+
+
+## How loud a move's banner should be: its combo, or its streak when it cleared
+## lines, whichever is higher.
+static func banner_level(result: Dictionary) -> int:
+	var level := int(result.score.combo)
+	if result.lines.size() > 0:
+		level = maxi(level, int(result.score.streak))
+	return maxi(level, 1)
+
+
+static func _settle(t: PropertyTweener) -> PropertyTweener:
+	return t.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## The banner's words for a move, or "" when there is no combo or streak.
