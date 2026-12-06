@@ -23,6 +23,7 @@ const DragController := preload("res://game/drag_controller.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
 const CustomMonitors := preload("res://game/custom_monitors.gd")
 const IdleLabelsCheck := preload("res://tests/support/idle_labels_check.gd")
+const NodeCountCheck := preload("res://tests/support/node_count_check.gd")
 const BlockArt := preload("res://game/block_art.gd")
 const TowerEffect := preload("res://game/tower_effect.gd")
 const TowerCrumble := preload("res://game/tower_crumble.gd")
@@ -58,6 +59,7 @@ func _make_main():
 func _process(_delta: float) -> bool:
 	frame += 1
 	if frame == 5:
+		NodeCountCheck.run(main, failures)
 		_check_layout()
 		_check_night_lines()
 		_open_short_sheet()
