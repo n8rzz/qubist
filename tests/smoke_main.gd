@@ -958,8 +958,10 @@ func _check_tower_rendering() -> void:
 	if not is_equal_approx(sub.scaling_3d_scale, main.TowerRender.RENDER_SCALE):
 		failures.append("the tower renders at scale %s" % sub.scaling_3d_scale)
 	FramePacer.reset()
-	main._update_tower_rendering(0.0)
-	main._update_tower_rendering(0.01)
+	# Starting the game showed the viewport, which owes two frames (#359);
+	# drain them and the move that set the game up before checking idle.
+	for i in range(4):
+		main._update_tower_rendering(0.01)
 	if sub.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 		failures.append("an idle tower with nothing new still renders")
 	if monitors._tower_renders_this_frame():
@@ -977,6 +979,28 @@ func _check_tower_rendering() -> void:
 		failures.append("an active game did not render the tower")
 	FramePacer.reset()
 	monitors.free()
+	_check_rendering_after_home()
+
+
+## Leaving Home draws the tower twice (#359): the frame the viewport is shown
+## on draws nothing, so a single render would leave it blank until the idle
+## refresh a second later.
+func _check_rendering_after_home() -> void:
+	var sub: SubViewport = main.tower_viewport
+	FramePacer.reset()
+	main.show_home()
+	for i in range(3):
+		main._update_tower_rendering(0.01)
+	main._leave_home()
+	main._update_tower_rendering(0.01)
+	if sub.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		failures.append("the tower did not render on the frame it was shown on")
+	main._update_tower_rendering(0.01)
+	if sub.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		failures.append("the tower drew only once after Home, so it stays blank (#359)")
+	main._update_tower_rendering(0.01)
+	if sub.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+		failures.append("the tower kept rendering after it came back from Home")
 
 
 ## The tower's bounding box is grey by day and ice blue at night, so it

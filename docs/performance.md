@@ -67,6 +67,14 @@ Measuring render time costs a little itself, so compare monitor numbers with oth
 
 The same debug builds register Qubist's own counters with `Performance.add_custom_monitor()` (#327). In the editor they show under **Debugger › Monitors**, in a `qubist` group next to the engine's monitors, and can be graphed live, on a desktop run or a remote-debug run on the phone. The perf monitor logs the main ones (`renders`, `cubes`, `snaps`), and the benchmark scene snapshots all of them. Release builds and the headless tests don't register them.
 
+**A viewport that has just been shown needs two frames.** The tower's
+SubViewport draws nothing on the frame its container goes from hidden to
+visible, so a single `TowerView.request_render()` there is spent on a frame
+that produces no picture: the tower stayed blank for a whole second, until
+the `IDLE_REFRESH_SECONDS` net drew it (#359). Anything that shows or
+resizes the viewport asks for two frames, `request_render(2)`. Gating
+renders anywhere else, watch for the same trap.
+
 Counters marked /s are counted where the work happens (`game/perf_counters.gd`, one bool check and an integer add) and turned into a rate once a second, so they add nothing per frame. Each reads 0 when what it counts isn't there: no drag, or the tower hidden on Home.
 
 The **CSV** column below says whether the counter also reaches `perf.csv`. The ones that don't are editor- and benchmark-only: graph them in Debugger › Monitors, or take them from the benchmark scene's JSON. Until #357 only three were logged, which is why the 2026-12-03 device run could not answer the #336, #339, #343 and #345 checkboxes.

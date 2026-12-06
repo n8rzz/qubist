@@ -1043,9 +1043,12 @@ func _build_tower_area() -> Control:
 	tower = TowerView.new()
 	sub.add_child(tower)
 	tower.setup(config.grid_size)
-	# A resized or reshown viewport needs a fresh frame even when idle.
-	sub.size_changed.connect(tower.request_render)
-	viewport_box.visibility_changed.connect(tower.request_render)
+	# A resized or reshown viewport needs fresh frames even when idle. Two of
+	# them (#359): the frame the viewport comes back on draws nothing, so a
+	# single one would be spent on it and the tower would stay blank until
+	# the idle refresh a second later.
+	sub.size_changed.connect(func(): tower.request_render(2))
+	viewport_box.visibility_changed.connect(func(): tower.request_render(2))
 	_apply_setting("grid_ticks")
 	tower.rig.view_changed.connect(func(_step): _refresh())
 	tower.move_animation_finished.connect(_on_move_animation_finished)
