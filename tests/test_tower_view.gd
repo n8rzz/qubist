@@ -35,6 +35,23 @@ func test_renders_on_request_and_while_active_only() -> void:
 	_free_view(view)
 
 
+## A viewport that has just been shown asks for two frames, because the one
+## it comes back on draws nothing (#359).
+func test_a_reshown_viewport_asks_for_two_frames() -> void:
+	var view := TowerView.new()
+	view.should_render(false, 0.0)
+	view.request_render(2)
+	check(view.should_render(false, 0.01), "the frame it comes back on draws")
+	check(view.should_render(false, 0.01), "and so does the next, which lands the picture")
+	check(not view.should_render(false, 0.01), "then it goes back to idle")
+	view.request_render(2)
+	view.request_render()
+	check(view.should_render(false, 0.01), "a one-frame request draws")
+	check(view.should_render(false, 0.01), "and doesn't cut the two-frame one short")
+	check(not view.should_render(false, 0.01), "then it goes back to idle")
+	_free_view(view)
+
+
 func test_changes_ask_for_a_render() -> void:
 	var view := TowerView.new()
 	view.should_render(false, 0.0)

@@ -25,8 +25,10 @@ const SHADOW_FILTER_QUALITY := -1
 ## 0 turns it off.
 const IDLE_REFRESH_SECONDS := 1.0
 
-## Something changed since the last draw.
-var _requested := true
+## Frames still owed: how many more draws requests have asked for. A frame
+## that draws nothing spends one of them, so a request that has to survive
+## such a frame asks for more than one (see request()).
+var _requested := 1
 var _since_draw := 0.0
 ## The camera as should_render() last saw it, to tell when it moved.
 var _seen_view: Array = []
@@ -46,13 +48,17 @@ static func apply_quality(sub: SubViewport) -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER_QUALITY)
 
 
-## Asks for a draw on the next frame.
-func request() -> void:
-	_requested = true
+## Asks for a draw on each of the next `frames` frames. One is enough for a
+## change to what's already on screen. A viewport that has just been shown
+## or resized asks for two (#359): the frame it comes back on draws nothing,
+## so a single request would be spent on it and the picture would wait for
+## the IDLE_REFRESH_SECONDS net.
+func request(frames := 1) -> void:
+	_requested = maxi(_requested, frames)
 
 
 func is_requested() -> bool:
-	return _requested
+	return _requested > 0
 
 
 ## Whether to draw this frame, `delta` seconds after the last call. Draws
@@ -67,12 +73,12 @@ func should_render(active: bool, delta: float, view: Array, busy := false) -> bo
 	var want := (
 		active
 		or busy
-		or _requested
+		or _requested > 0
 		or moved
 		or (IDLE_REFRESH_SECONDS > 0.0 and _since_draw >= IDLE_REFRESH_SECONDS)
 	)
 	if want:
-		_requested = false
+		_requested = maxi(_requested - 1, 0)
 		_since_draw = 0.0
 	return want
 

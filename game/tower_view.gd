@@ -185,11 +185,11 @@ func _follow_view() -> void:
 	request_render()
 
 
-## Asks for the SubViewport to draw on the next frame (#313). Everything
-## here that changes what's on screen calls it; main.gd calls it when the
-## viewport is resized or shown.
-func request_render() -> void:
-	_render.request()
+## Asks for the SubViewport to draw on each of the next `frames` frames
+## (#313). Everything here that changes what's on screen calls it; main.gd
+## calls it with two frames when the viewport is resized or shown (#359).
+func request_render(frames := 1) -> void:
+	_render.request(frames)
 
 
 ## Whether the tower's SubViewport should draw this frame (#313), called by
