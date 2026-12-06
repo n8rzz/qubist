@@ -188,20 +188,14 @@ func _tile(row: HBoxContainer, caption_text: String) -> Label:
 
 
 func _play_again_button() -> Button:
-	var b := Button.new()
+	var b := UI.raised_button(BUTTON, BUTTON_EDGE, 20, 58)
 	b.text = "Play again"
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.y = 58
 	b.add_theme_font_override("font", UI.title_font(600))
 	b.add_theme_font_size_override("font_size", 20)
 	for state in [
 		"font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"
 	]:
 		b.add_theme_color_override(state, UI.WHITE)
-	b.add_theme_stylebox_override("normal", _button_box(BUTTON, 4))
-	b.add_theme_stylebox_override("hover", _button_box(BUTTON.lightened(0.06), 4))
-	# Pressed sinks onto its edge.
-	b.add_theme_stylebox_override("pressed", _button_box(BUTTON.darkened(0.08), 0, 4))
 	return b
 
 
@@ -220,17 +214,6 @@ func _home_button() -> Button:
 	b.add_theme_stylebox_override("normal", UI.box(UI.CLEAR, 20))
 	b.add_theme_stylebox_override("hover", UI.box(TILE, 20))
 	b.add_theme_stylebox_override("pressed", UI.box(TILE.darkened(0.04), 20))
-	return b
-
-
-## The button's face with a solid `edge` px lip under it. `sink` pushes the
-## face down by that much, for the pressed look.
-static func _button_box(face: Color, edge: int, sink: int = 0) -> StyleBoxFlat:
-	var b := UI.box(face, 20, Vector2.ZERO, BUTTON_EDGE, 0)
-	b.border_width_bottom = edge
-	b.expand_margin_bottom = edge
-	b.expand_margin_top = -sink
-	b.content_margin_top = sink
 	return b
 
 

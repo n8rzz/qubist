@@ -10,6 +10,41 @@ func test_icon_button_is_not_stretched_by_a_taller_row() -> void:
 	b.free()
 
 
+## One builder behind every raised button (#243): Home's New game and
+## Continue, Play again on the game-over card and primary text buttons.
+func test_raised_button_sets_its_face_and_ledge() -> void:
+	var b := UI.raised_button(UI.SKY_ACCENT, UI.ACCENT_LEDGE, 22, 62)
+	check_eq(b.custom_minimum_size.y, 62.0)
+	check_eq(b.focus_mode, Control.FOCUS_NONE)
+	var normal := b.get_theme_stylebox("normal") as StyleBoxFlat
+	check_eq(normal.bg_color, UI.SKY_ACCENT)
+	check_eq(normal.corner_radius_top_left, 22)
+	check_eq(normal.shadow_color, UI.ACCENT_LEDGE)
+	check_eq(normal.shadow_offset, Vector2(0, 4), "a four-point ledge")
+	var hover := b.get_theme_stylebox("hover") as StyleBoxFlat
+	check_eq(hover.bg_color, UI.SKY_ACCENT.lightened(0.06), "hover lightens the face")
+	check_eq(hover.shadow_offset, normal.shadow_offset, "and keeps the ledge")
+	b.free()
+
+
+func test_raised_button_shrinks_its_ledge_while_pressed() -> void:
+	var b := UI.raised_button(UI.WHITE, UI.CARD_SHADOW, 20, 54, 3)
+	var normal := b.get_theme_stylebox("normal") as StyleBoxFlat
+	check_eq(normal.shadow_offset, Vector2(0, 3), "Continue's shallower ledge")
+	var pressed := b.get_theme_stylebox("pressed") as StyleBoxFlat
+	check_eq(pressed.bg_color, UI.WHITE.darkened(0.08), "pressed darkens the face")
+	check_eq(pressed.shadow_color, UI.CARD_SHADOW)
+	check_eq(pressed.shadow_offset, Vector2(0, 1), "and sinks onto a one-point ledge")
+	b.free()
+
+
+func test_card_takes_a_ledge_colour() -> void:
+	check_eq(UI.card(UI.WHITE, 20).shadow_color, UI.CARD_SHADOW, "the card shadow by default")
+	var key := UI.card(UI.SKY_ACCENT, 20, Vector2.ZERO, 4, UI.ACCENT_LEDGE)
+	check_eq(key.shadow_color, UI.ACCENT_LEDGE)
+	check_eq(key.shadow_offset, Vector2(0, 4))
+
+
 func test_style_slider_sizes_the_rail_and_the_knob() -> void:
 	var s := HSlider.new()
 	UI.style_slider(s, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
