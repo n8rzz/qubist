@@ -54,7 +54,7 @@ That line is a real one, and it is the shape to expect: 28.79 ms of `busy` again
 | `render cpu/gpu` | The main screen's render time: 2D sky, weather and UI |
 | `tower cpu/gpu` | The tower's 3D SubViewport. 0 while it is hidden (on Home). |
 | `renders`, `cubes`, `snaps` | Tower renders per second, solid cubes and the drag's snap origins, from the custom monitors (section 3) |
-| `nodes`, `objects`, `orphans` | Nodes in the tree, all objects, and nodes outside the tree. If these climb over a long session, something leaks (tweens, rubble, toasts); orphans are the clearest sign. |
+| `nodes`, `objects`, `orphans` | Nodes in the tree, all objects, and nodes outside the tree. Everything is built at startup and kept, so all three are flat and the same on every screen: [Node count](#node-count) says what they are made of. If they climb over a long session, something leaks (tweens, rubble, toasts); orphans are the clearest sign. |
 | `mem tex/video/buf` | Texture, video and buffer memory in MiB. The tower's SubViewport at native resolution with 4× MSAA shows up here, so #313's scale and MSAA changes should too. |
 
 The CSV has every average plus the p95 and max for frame, process, busy and CPU time. `target_fps` is the frame cap `FramePacer` set (`Engine.max_fps`), for checking #315.
@@ -221,6 +221,41 @@ Same Mac, spring day:
 | `home` | 29 (30) | 21.4 | 828 | 0.8 | — |
 | `game_idle` | 30 (30) | 6.5 | ~400 | 0.4 | 6.2–6.5 |
 
+### Node count
+
+Nothing is built or freed as you move around the app. The game screen, Home and Stats are all in the tree at once, hidden rather than freed (#240), each with its own sky backdrop, and every sky part is built in `SkyBackdrop._init()` and kept (#314). So `nodes` is flat: the same figure on every screen, whatever the tower holds, from the first frame to the last. Any climb over a session is a leak.
+
+Counted headless on `scenes/main.tscn` at `8202360`, as the node budget in `tests/smoke_main.gd` counts it — the game screen and its children. The `[perf]` line's `nodes` is `Performance`'s count of the whole tree, a handful higher: 712 headless, and 717 on the 2026-12-03 device run, where a debug build with a screen also hangs the perf monitor and the custom monitors (#321, #327) off the game screen.
+
+| What | Nodes |
+| --- | ---: |
+| 3 sky backdrops × 116 parts | 348 |
+| The rest: the three screens, the Settings sheet, the tray, the cards and the tower with its island | 358 |
+| **Total** | **706** |
+
+A backdrop's **116** parts: per view slot (`SkyBackdrop.SLOTS` is 2, so the outgoing view can crossfade) the sun's glow, rays and disk, 46 stars, the aurora, the moon's glow and body, one bird flock and 3 mist banks — 56 each — plus 3 clouds and Santa, shared by both slots. All 116 exist whatever the sky shows. A view change, a crossfade and Christmas move, fade and repaint the parts that are already there; none of them builds or frees one.
+
+The loading view holds a fourth backdrop (127 nodes in all) and frees itself when its fade ends, so `nodes` peaks at about 840 during the hand-off before settling.
+
+**Where the jump between the two device runs came from** (#356). The same count headless at the 2026-11-28 commit (`dfe1a59`) is 356, against 706 now: the +350 the device saw between its Home rows (367 → 717), attributed:
+
+| Fix | Nodes | What it retains |
+| --- | ---: | --- |
+| #314 (#339): sky parts drawn once, then moved and faded | +348 | 116 parts × 3 backdrops |
+| #235 (#351): the line-clear burst and the crumble moved out of `TowerView` | +2 | one node each |
+| #318: cached `SkyView` layers, features and colours | 0 | plain objects, no nodes |
+
+This is the trade that let Home hold its 30 fps cap, and it costs no memory — idle static memory fell 94.0 → 87.8 MB over the same two runs.
+
+`objects` rose with the nodes, 2597 → 2972 on the device and 2742 → 3113 headless. A node is an object, so the parts are most of it: a backdrop costs 118–120 objects — its 116 parts, itself, and the shapes it triangulates once (the reindeer's body and head). The rest is built once too: 5 for the weather's petal, leaf and wing shapes, and `SkyView`'s cached layers (#318).
+
+**What catches a regression.** Growth *during* a run is already caught by the benchmark scene's leak check, which requires nodes to come back exactly (section 4). What was missing is the startup baseline, so CI now checks that too:
+
+- `tests/smoke_main.gd` (`_check_node_count`): 3 backdrops of exactly 116 parts each, the whole screen under a `NODE_BUDGET` ceiling of 900, and the count unmoved by a view change, a crossfade or Christmas. The parts are counted exactly, since that is the figure that doubled; the rest of the tree is held under a ceiling so ordinary UI work doesn't have to edit a test.
+- `tests/test_sky_backdrop.gd`: one backdrop's part count, broken down by feature, and that 16 views, their crossfades and Christmas never add or free one.
+
+If a change moves these figures for a reason, update the tables here and the budget in the test together.
+
 ### Device
 
 To fill in from scenarios A–D on a phone. These are debug builds with the monitor on, so compare them with later device rows, not with a release build. Put the sky's season and time of day under Sky, and the CSV's `session` timestamp under Session.
@@ -284,7 +319,7 @@ Home's CPU work fell 24% and dragging's 7%. Idle rose 0.05 ms in absolute terms,
 **Two real regressions.**
 
 - **The first frame of a drag costs about 121 ms** (#355): `frame_ms_max` 17.7 → 121.4 and `tower_cpu_ms` 0.027 → 0.713 on the first drag window, where the worst drag frame in the whole 2026-11-28 scenario was 34.7 ms. About seven dropped frames on first touch. The shape matches #316 moving the snap search to the drag's start.
-- **Node count 367/370 → 717, flat in every scene** (#356), with `objects` 2597 → 2972. Not a leak — constant in both sessions, on Home and in game, with an almost-empty tower. It is the trade #314 / #318 / #339 made, turning per-frame CPU drawing into retained nodes, and it is why Home now holds 30 fps. It needs attributing and the figures in this page need to match.
+- **Node count 367/370 → 717, flat in every scene** (#356), with `objects` 2597 → 2972. Not a leak — constant in both sessions, on Home and in game, with an almost-empty tower. It is the trade #314 / #318 / #339 made, turning per-frame CPU drawing into retained nodes, and it is why Home now holds 30 fps. Since attributed and intended: +348 of it is the sky's parts (116 per backdrop, 3 backdrops) and +2 the burst and crumble nodes #351 moved out of `TowerView`; #318 retains no nodes at all. The count is the same on every screen in both builds, so the 3 by which the 11-28 `game_idle` row sat above its Home row were transient. See [Node count](#node-count) for the figures and the CI checks that now hold them.
 
 **One tooling problem.** `perf.csv` had a 24-field header over 246 rows of 33 fields, because the header is written once and `FIELDS` had grown since (#354, now fixed by moving a mismatched log aside). The nine undeclared columns were the ones that verify Steps 3 and 4.
 
