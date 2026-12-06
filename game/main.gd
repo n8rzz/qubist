@@ -446,15 +446,7 @@ func _touch_spread() -> float:
 ## A finger went down on tray slot `index`. Does nothing while a move can't
 ## start.
 func start_drag(index: int, finger: Vector2) -> void:
-	# No new move until the last one has finished animating, so the grid and
-	# the view stay in step.
-	if (
-		game.is_over
-		or game_over_card.visible
-		or menu_open()
-		or tower.is_animating()
-		or game.tray[index] == null
-	):
+	if game.is_over or _board_covered() or game.tray[index] == null:
 		return
 	drag.start(index, finger)
 
@@ -497,9 +489,7 @@ func can_undo() -> bool:
 		and game.can_undo()
 		and not tutorial.is_active()
 		and not drag.is_dragging()
-		and not tower.is_animating()
-		and not game_over_card.visible
-		and not menu_open()
+		and not _board_covered()
 	)
 
 
@@ -651,6 +641,14 @@ func _record_finished_game() -> void:
 ## True while Home, the Settings sheet or the Stats screen covers the game.
 func menu_open() -> bool:
 	return _screen != Screen.GAME
+
+
+## True while the board can't be used: a menu or the game-over card is over
+## it, or the last move is still animating — no new move until that one has
+## finished, so the grid and the view stay in step. Both `start_drag()` and
+## `can_undo()` go through this, so a new overlay only has to be listed here.
+func _board_covered() -> bool:
+	return game_over_card.visible or menu_open() or tower.is_animating()
 
 
 ## What is on screen, for the perf monitor's log (#321).
