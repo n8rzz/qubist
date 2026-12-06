@@ -82,6 +82,23 @@ jobs:
           set -o pipefail
           timeout 120 ./godot --headless --path . --script res://tests/smoke_bench.gd 2>&1 | tee bench-output.txt
 
+      # The bot simulator only ran by hand before (#295), so a core change
+      # could break it unnoticed until the next tuning pass. A few games
+      # exercise the core through it; the numbers themselves aren't checked,
+      # and the greedy bot is left out because its games run much longer.
+      - name: Smoke test the game simulator
+        run: |
+          set -o pipefail
+          timeout 180 ./godot --headless --path . \
+            --script res://tools/simulate.gd -- --games=3 --bots=random,mixed 2>&1 \
+            | tee sim-output.txt
+          for bot in random mixed; do
+            if ! grep -q "== $bot bot: 3 games" sim-output.txt; then
+              echo "::error::The simulator printed no summary for the $bot bot."
+              exit 1
+            fi
+          done
+
       - name: Collect the output
         if: always()
         run: |
@@ -109,7 +126,7 @@ jobs:
           # tests/test_suite_runner.gd can check the runner fails a test on a
           # script error. Drop those deliberate errors (the SCRIPT ERROR line
           # and the "at:" line under it). Everything else still counts.
-          cat test-filtered.txt smoke-output.txt loading-output.txt bench-output.txt 2>/dev/null | awk '
+          cat test-filtered.txt smoke-output.txt loading-output.txt bench-output.txt sim-output.txt 2>/dev/null | awk '
             /SCRIPT ERROR/ { held = $0; next }
             held != "" {
               if ($0 !~ /res:\/\/tests\/fixtures\//) { print held; print }
