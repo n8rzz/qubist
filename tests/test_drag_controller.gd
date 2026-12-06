@@ -251,3 +251,95 @@ func test_clear_drops_the_cache_and_the_next_drag_sees_the_new_grid() -> void:
 	check_eq(drag.projections, 2, "one projection per drag")
 	_check_same_as_uncached(drag, piece, "the second drag")
 	drag.clear()
+
+
+## prepare() works out one tray piece per call and stops once it has them
+## all, so the game screen can call it every quiet frame (#355).
+func test_prepare_does_one_piece_per_call() -> void:
+	var host := _host()
+	var drag := DragController.new(host)
+	PerfCounters.enabled = true
+	PerfCounters.take_counts()
+	for i in range(host.game.tray.size()):
+		check(drag.prepare(), "call %d prepares a piece" % i)
+	check(not drag.prepare(), "nothing left to prepare")
+	var counts := PerfCounters.take_counts()
+	PerfCounters.reset()
+	check_eq(
+		int(counts.get(PerfCounters.SPOTS_PREPARED, 0)),
+		host.game.tray.size(),
+		"one search per piece, counted apart from the drag's own"
+	)
+	check_eq(int(counts.get(PerfCounters.SNAP_SEARCHES, 0)), 0, "no drag-start search")
+
+
+## The whole point: a drag that starts on prepared spots runs no search on
+## its first frame, and snaps exactly where a searching drag would.
+func test_a_prepared_drag_starts_without_a_search() -> void:
+	var host := _host()
+	var drag := DragController.new(host)
+	var piece = host.game.tray[0]
+	while drag.prepare():
+		pass
+	PerfCounters.enabled = true
+	PerfCounters.take_counts()
+	var origin: Vector3i = Rules.legal_positions(host.game.grid, piece)[4]
+	drag.start(0, _finger_on(host, piece, origin))
+	var counts := PerfCounters.take_counts()
+	var start_usec := PerfCounters.value(PerfCounters.DRAG_START_USEC)
+	PerfCounters.reset()
+	check_eq(int(counts.get(PerfCounters.SNAP_SEARCHES, 0)), 0, "the start searched nothing")
+	check_eq(drag.prepared_starts, 1, "the start used the prepared spots")
+	check(start_usec > 0.0, "the start's own cost is measured")
+	check(drag._has_target and drag._target == origin, "snaps to the spot under the finger")
+	_check_same_as_uncached(drag, piece, "a prepared drag")
+
+
+## Prepared spots only hold for the tower they were worked out on, so a
+## placement drops them and the next drag searches again (#355).
+func test_a_changed_tower_drops_the_prepared_spots() -> void:
+	var host := _host()
+	var drag := DragController.new(host)
+	var piece = host.game.tray[0]
+	while drag.prepare():
+		pass
+	var origin: Vector3i = Rules.legal_positions(host.game.grid, piece)[0]
+	fill(host.game.grid, piece.cells_at(origin))
+	PerfCounters.enabled = true
+	PerfCounters.take_counts()
+	drag.start(0, _finger_on(host, piece, origin))
+	var counts := PerfCounters.take_counts()
+	PerfCounters.reset()
+	check_eq(int(counts.get(PerfCounters.SNAP_SEARCHES, 0)), 1, "it searched the new tower")
+	check_eq(drag.prepared_starts, 0, "the stale spots were not used")
+	check(not drag._has_target or drag._target != origin, "the filled spot is gone")
+	_check_same_as_uncached(drag, piece, "after the tower changed")
+	drag.clear()
+	check(drag.prepare(), "prepare starts over on the new tower")
+
+
+## clear() drops the drag's spots without emptying the prepared entry they
+## came from, so the next drag can still start without a search.
+func test_clear_leaves_the_prepared_spots_alone() -> void:
+	var host := _host()
+	var drag := DragController.new(host)
+	var piece = host.game.tray[0]
+	while drag.prepare():
+		pass
+	var legal := Rules.legal_positions(host.game.grid, piece)
+	drag.start(0, Vector2.ZERO)
+	drag.clear()
+	check(drag._legal.is_empty(), "the drag's own spots are dropped")
+	drag.start(0, _finger_on(host, piece, legal[2]))
+	check_eq(drag.prepared_starts, 2, "the second drag is prepared too")
+	check_eq(drag._legal.size(), legal.size(), "with every spot still in the cache")
+	check(drag._has_target and drag._target == legal[2], "and it still snaps")
+	drag.clear()
+
+
+## A game that is over is never dragged, so there is nothing to prepare.
+func test_prepare_stops_on_a_finished_game() -> void:
+	var host := _host()
+	var drag := DragController.new(host)
+	host.game.is_over = true
+	check(not drag.prepare(), "nothing prepared once the game is over")

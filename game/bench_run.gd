@@ -9,7 +9,8 @@ extends Node
 ##   tower_full  a nearly full tower, turning, then sliced
 ##   clear       one move that clears 9 lines, over and over
 ##   drag        a piece dragged over a mid-game tower, sliced, so the snap
-##               search runs at each drag's start (#316) and the ghost shows
+##               spots are prepared and reused at each drag's start (#316,
+##               #355) and the ghost shows
 ##   crumble     the loss crumble of the nearly full tower, over and over
 ##
 ## Every phase after the sky keeps the winter night, the heaviest backdrop.
@@ -615,7 +616,14 @@ func _tick_drag() -> void:
 		return
 	var slot := int(_t / DRAG_PIECE_SECONDS) % _drag_pieces.size()
 	if not main.drag.is_dragging() or slot != _drag_slot:
-		main.drag.clear()
+		# A finger has to come off the screen before the next piece is
+		# picked up, so the drag is dropped for a frame before the next one
+		# starts. That frame is where the game screen prepares the next
+		# drag's snap spots (#355), so this phase covers the path a player
+		# takes rather than one only the benchmark could.
+		if main.drag.is_dragging():
+			main.drag.clear()
+			return
 		_drag_slot = slot
 		main.start_drag(slot, _finger())
 	if main.drag.is_dragging():

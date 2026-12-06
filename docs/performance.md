@@ -87,8 +87,10 @@ The **CSV** column below says whether the counter also reaches `perf.csv`. The o
 | `tower/clearing_cubes` | no | Cubes breaking up in a line clear |
 | `tower/renders_per_sec` | yes | How often the tower's SubViewport renders. Since #338 it reads about 1 while nothing moves and the frame rate while something does. On 2026-12-03 idle it read **1.00** against 29.99 before, which is the #338 check. |
 | `drag/snap_origins` | yes | Legal origins (after the tutorial's limit) the last snap search checked, while dragging |
-| `drag/snap_searches_per_sec` | yes | How often `Rules.legal_positions` runs for the drag. Since #316 that's once per drag, at its start; the touch-moves reuse the cached spots and only re-project them when the camera moves. |
-| `drag/snap_search_usec` | yes | How long the last `Rules.legal_positions` took, in µs, while dragging (the one at the drag's start). Worth watching for #355: the first frame of a drag now costs about 121 ms on device. |
+| `drag/snap_searches_per_sec` | yes | How often `Rules.legal_positions` runs *at a drag's start*. Since #316 a drag searches once instead of on every touch-move, and since #355 the search is usually done before the drag begins, so this should read about 0: a reading above that means a drag paid for its own search, because the tower changed after the spots were prepared. |
+| `drag/spots_prepared_per_sec` | yes | How often `Rules.legal_positions` runs ahead of a drag, on the game screen's quiet frames (#355). One per tray piece after every change to the tower, so a move costs three. |
+| `drag/snap_search_usec` | yes | How long the last `Rules.legal_positions` took, in µs, whichever of the two ran it, while dragging |
+| `drag/start_usec` | yes, with a p95 and max | The whole of `DragController.start()` in µs, while dragging: the search when one ran, the projection, the ghost meshes and the block refill — everything the drag's first frame adds. The field to read for #355; its max is the costliest drag start in the window. |
 | `sky/falling` | no | Petals, leaves, snowflakes and seeds drawn in the last frame, across every weather view |
 | `sky/crossfading` | yes | 1 while a season or time-of-day crossfade runs, else 0 |
 | `sky/shape_rebuilds_per_sec` | yes | Sky canvas items redrawn, each of which rebuilds its shapes on the CPU (#314, #318): the backdrop's gradient, each backdrop part (`DrawUtil.Part`) and the weather layer. Since #314 the gradient and most parts redraw only on a view, crossfade or size change; each frame only the weather, plus the aurora, birds and Santa when they show, redraw. Under Reduce Motion it is 0 while nothing changes. Every visible view counts, so Home over the game counts both. |
@@ -122,7 +124,7 @@ Before the first run, a short warm-up pass goes through every phase without meas
 | `sky` | 20% | Winter night with Santa and snow. It crossfades to a fall sunrise (leaves) and back, which covers the sky, weather and island crossfades. The tower is empty. |
 | `tower_full` | 15% | A nearly full tower (356 of 432 cubes, no full line). It turns four quarter turns and is sliced for the second half. |
 | `clear` | 20% | One move that clears 9 lines (a 4-long bar on the floor), repeated as soon as the last clear has played |
-| `drag` | 25% | An L, S and T piece, each dragged in turn over a mid-game tower (25 seeded random moves) along a fixed loop, with the tower sliced. Each drag runs one snap search at its start (#316) and re-projects the cached spots as the camera moves, and the ghost and faded cubes show. |
+| `drag` | 25% | An L, S and T piece, each dragged in turn over a mid-game tower (25 seeded random moves) along a fixed loop, with the tower sliced. The drag is dropped for a frame between pieces, as a finger must be, so the next drag's spots are prepared on that frame (#355) and each drag starts from them (#316) rather than searching; the cached spots are re-projected as the camera moves, and the ghost and faded cubes show. |
 | `crumble` | 20% | The loss crumble of the nearly full tower, repeated |
 
 While it runs, the perf monitor files frames under `bench_<phase>` (`bench_warmup` for the warm-up), so they show up in the `[perf]` lines and `user://perf.csv` like any other screen. At the end it prints a table to the console:
@@ -283,12 +285,41 @@ Home's CPU work fell 24% and dragging's 7%. Idle rose 0.05 ms in absolute terms,
 
 **Two real regressions.**
 
-- **The first frame of a drag costs about 121 ms** (#355): `frame_ms_max` 17.7 → 121.4 and `tower_cpu_ms` 0.027 → 0.713 on the first drag window, where the worst drag frame in the whole 2026-11-28 scenario was 34.7 ms. About seven dropped frames on first touch. The shape matches #316 moving the snap search to the drag's start.
+- **The first frame of a drag costs about 121 ms** (#355): `frame_ms_max` 17.7 → 121.4 and `tower_cpu_ms` 0.027 → 0.713 on the first drag window, where the worst drag frame in the whole 2026-11-28 scenario was 34.7 ms. About seven dropped frames on first touch. The shape matches #316 moving the snap search to the drag's start. See [the first drag frame](#the-first-drag-frame-355-2026-12-05) below for what was done about it.
 - **Node count 367/370 → 717, flat in every scene** (#356), with `objects` 2597 → 2972. Not a leak — constant in both sessions, on Home and in game, with an almost-empty tower. It is the trade #314 / #318 / #339 made, turning per-frame CPU drawing into retained nodes, and it is why Home now holds 30 fps. It needs attributing and the figures in this page need to match.
 
 **One tooling problem.** `perf.csv` had a 24-field header over 246 rows of 33 fields, because the header is written once and `FIELDS` had grown since (#354, now fixed by moving a mismatched log aside). The nine undeclared columns were the ones that verify Steps 3 and 4.
 
 The Instruments traces from this run could not be read: `xctrace` 16.0 (Xcode 26.5, build 17F42) segfaults on `--toc` and on every direct `--xpath` for all of them, and they declare more runs than they carry data for. They are Time Profiler recordings — `time-profile`, `time-sample`, `device-thermal-state-intervals`, `potential-hangs`, `context-switch-sampling` — with no Metal or GPU tables, so render and tower GPU time still need a separate Metal System Trace.
+
+### The first drag frame (#355, 2026-12-05)
+
+The 2026-12-03 run put one 121 ms frame on the first window of a drag (the bullet above). Three things land on that frame, and without a device to measure on, all three were taken off it rather than one being guessed at:
+
+1. **The snap search.** `Rules.legal_positions` moved to the drag's start in #316, which concentrated the whole scan into one frame. `DragController.prepare()` now runs it before the drag instead, one tray piece per quiet frame, driven by the game screen (`_can_prepare_spots`). `Grid.revision` goes up on every change to the cells, so everything prepared is dropped the moment the tower changes and a drag never snaps against a stale tower.
+2. **First use of the ghost and faded passes.** `TowerView.warm_passes()` draws a sub-pixel ghost shell, ghost line and faded cube for two frames just after the game screen sets up, so the renderer builds those pipelines while the loading view and Home still cover the game. `main._update_tower_rendering` forces `UPDATE_ONCE` for those frames, since the container is hidden and `UPDATE_WHEN_VISIBLE` would draw nothing. A real fill of either pass ends the warm-up, so the warm-up geometry and the game's own never draw in one frame.
+3. **The faded cubes' buffer.** The three block multimeshes are sized for every cell the grid can hold, once in `setup()`. A fill now only writes transforms and moves `visible_instance_count`, where it used to grow `instance_count` — a buffer reallocation that first happened on the drag's first frame, when faded cubes appeared.
+
+**Desktop before/after**, MacBook Pro 16" 2019, Godot 4.7.2, windowed debug, six drags over a tower with a few cubes, each placed so the next drag faces a changed tower. `start()` is `DragController.start()` timed on its own; `busy` is to `frame_post_draw`, as the monitor measures it.
+
+| | `main` | this change |
+| --- | ---: | ---: |
+| `DragController.start()` CPU, per drag | 3.85–5.91 ms | 1.09 ms, then 0.13–0.18 ms |
+| `busy`, worst drag-start frame | 4.21 ms | 4.59 ms |
+| `busy`, mean drag-move frame | 4.04 ms | 4.29 ms |
+
+Starting a drag costs about a thirtieth of what it did, and what is left is the ghost meshes and the block refill, not the search. The first drag of a session still costs 1.09 ms, which is other first-time work inside `start()`. Idle `_process` in the desktop benchmark went 640 → 651 µs average: three searches spread over the frames after each move, which is within this machine's run-to-run noise.
+
+**What the desktop could not show.** The 121 ms itself does not reproduce here. With the shader cache deleted, the drag's first frame is no more expensive than the rest (`busy` 8.8 ms on the start frame against 16.3 ms steady, at the 60 fps cap). This Mac is an Intel one, so Godot has no Metal backend to run — `--rendering-driver metal` is not a valid option on it — and the iOS renderer is the one place the shader-compile theory could be tested. So fix 2 is a precaution on this evidence, not a measured win; fix 1 is measured above, and fix 3 is a strict improvement either way.
+
+**What the device run still has to answer.** Scenario C on the phone, with `drag/start_usec` and `drag/spots_prepared_per_sec` now in `perf.csv` (#357 added the first two snap counters; these two are new here):
+
+- `drag_start_usec_max` against the 121 ms. If it is small and `frame_ms_max` is still large, the cost is on the render side — shader compilation — and fix 2 is what to look at. If it is large, it is still CPU in `start()`.
+- `snap_searches_per_sec` should read about 0 during a drag, and `spots_prepared_per_sec` should be non-zero on the frames after a move.
+- `frame_ms_max` on the first drag window, against the 16.667 ms the rest of the window sits at, and against the 121.4 ms before.
+- The steady-state win from #335/#336 has to survive: `frame_ms` pinned at 16.667 with `target_fps` 60.
+
+The Device table above has no row for this yet.
 
 ### MP3 vs Ogg Vorbis music decode (#320, 2026-11-29)
 

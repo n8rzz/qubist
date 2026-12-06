@@ -74,3 +74,26 @@ func test_filled_cells_order() -> void:
 	reversed.reverse()
 	fill(g, reversed)
 	check_eq(g.filled_cells(), expected)
+
+
+## Work cached from the grid (the drag's snap spots, #355) tells the tower has
+## moved on by the revision, so it has to change on every real change and
+## stay put when nothing changed.
+func test_revision_follows_real_changes() -> void:
+	var g := Grid.new(3, 4, 5)
+	var start := g.revision
+	g.set_filled(Vector3i(1, 1, 1), true)
+	var filled := g.revision
+	check(filled > start, "filling a cell moves it on")
+	g.set_filled(Vector3i(1, 1, 1), true)
+	check_eq(g.revision, filled, "filling a filled cell changes nothing")
+	g.set_filled(Vector3i(2, 2, 2), false)
+	check_eq(g.revision, filled, "emptying an empty cell changes nothing")
+	g.set_filled(Vector3i(1, 1, 1), false)
+	check(g.revision > filled, "emptying a filled cell moves it on")
+	var emptied := g.revision
+	g.clear_all()
+	check(g.revision > emptied, "clear_all moves it on")
+	var cleared := g.revision
+	g.load_array(Grid.new(3, 4, 5).to_array())
+	check(g.revision > cleared, "a loaded save moves it on")

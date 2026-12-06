@@ -37,6 +37,8 @@ const FIELDS: Array[String] = [
 	"snap_origins",
 	"snap_searches_per_sec",
 	"snap_search_usec",
+	"spots_prepared_per_sec",
+	"drag_start_usec",
 	"tower_renders_per_sec",
 	"sky_shape_rebuilds_per_sec",
 	"sky_crossfading",
@@ -44,8 +46,13 @@ const FIELDS: Array[String] = [
 	"label_updates_per_sec",
 	"tweens",
 ]
-## Fields that also get a p95 and a max.
-const SPREAD_FIELDS: Array[String] = ["frame_ms", "process_ms", "busy_ms", "cpu_ms"]
+## Fields that also get a p95 and a max. drag_start_usec is one of them so
+## the worst drag start in a window can be read off (#355); it holds the
+## last drag's value for every frame of that drag, so its max is the
+## costliest start.
+const SPREAD_FIELDS: Array[String] = [
+	"frame_ms", "process_ms", "busy_ms", "cpu_ms", "drag_start_usec"
+]
 
 var scene := ""
 ## Field name to an Array of floats. Not packed arrays: those are copied on

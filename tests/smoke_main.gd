@@ -23,6 +23,7 @@ const DragController := preload("res://game/drag_controller.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
 const CustomMonitors := preload("res://game/custom_monitors.gd")
 const IdleLabelsCheck := preload("res://tests/support/idle_labels_check.gd")
+const DragStartCheck := preload("res://tests/support/drag_start_check.gd")
 const BlockArt := preload("res://game/block_art.gd")
 const TowerEffect := preload("res://game/tower_effect.gd")
 const TowerCrumble := preload("res://game/tower_crumble.gd")
@@ -980,6 +981,7 @@ func _check_tower_rendering() -> void:
 	FramePacer.reset()
 	monitors.free()
 	_check_rendering_after_home()
+	DragStartCheck.run(main, failures)
 
 
 ## Leaving Home draws the tower twice (#359): the frame the viewport is shown

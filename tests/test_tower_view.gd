@@ -156,3 +156,61 @@ func test_apply_quality_sets_the_knobs() -> void:
 	check(is_equal_approx(sub.scaling_3d_scale, TowerRender.RENDER_SCALE), "render scale")
 	check(TowerRender.RENDER_SCALE > 0.0 and TowerRender.RENDER_SCALE <= 1.0, "scale in (0, 1]")
 	sub.free()
+
+
+## The warm-up pass (#355) draws one of each pass a drag turns on, for a
+## couple of frames while the game screen is still covered, then takes the
+## geometry away again.
+func test_warm_up_draws_the_drag_passes_then_clears_them() -> void:
+	var view := TowerView.new()
+	view.setup(Vector3i(6, 6, 12))
+	check(not view.is_warming(), "no pass before it is asked for")
+	view.warm_passes()
+	check(view.is_warming(), "the pass is running")
+	check_eq(view.faded_count(), 1, "a faded cube to draw")
+	check(view._ghost_fill.visible and view._ghost_lines.visible, "and a ghost")
+	for i in TowerView.WARM_FRAMES:
+		view._process(0.016)
+		check(view.is_warming(), "frame %d still has it to draw" % i)
+	view._process(0.016)
+	check(not view.is_warming(), "then the pass is over")
+	check_eq(view.faded_count(), 0, "the faded cube is gone")
+	check(not view._ghost_fill.visible and not view._ghost_lines.visible, "the ghost too")
+	view.free()
+
+
+## A real fill of either pass ends the warm-up, so the warm-up geometry and
+## the game's own never draw in the same frame.
+func test_real_blocks_end_the_warm_up() -> void:
+	var view := TowerView.new()
+	view.setup(Vector3i(6, 6, 12))
+	view.warm_passes()
+	view.update_blocks([Vector3i(1, 1, 0)], {})
+	check(not view.is_warming(), "update_blocks ends it")
+	check_eq(view.solid_count(), 1, "and draws the real cubes")
+	check_eq(view.faded_count(), 0, "with no warm-up cube left over")
+	check(not view._ghost_fill.visible, "the warm-up ghost is gone")
+	view.warm_passes()
+	view.show_ghost([Vector3i(2, 2, 0)])
+	check(not view.is_warming(), "show_ghost ends it too")
+	check(view._ghost_fill.visible, "and shows the real ghost")
+	view.free()
+
+
+## The block multimeshes are sized for the whole grid once at setup, so a
+## fill only moves the visible count (#355). Growing the buffer is what the
+## faded cubes used to do on the drag's first frame.
+func test_block_buffers_are_sized_once() -> void:
+	var size := Vector3i(6, 6, 12)
+	var cells := size.x * size.y * size.z
+	var view := TowerView.new()
+	view.setup(size)
+	for node in [view._solid, view._behind, view._faded]:
+		var mm: MultiMesh = node.multimesh
+		check_eq(mm.instance_count, cells, "sized for every cell the grid holds")
+		check_eq(mm.visible_instance_count, 0, "and draws none of them yet")
+	view.update_blocks([Vector3i(0, 0, 0), Vector3i(1, 0, 0)], {Vector3i(1, 0, 0): true})
+	check_eq(view.solid_count(), 1, "one cube drawn solid")
+	check_eq(view.faded_count(), 1, "one drawn faded")
+	check_eq(view._solid.multimesh.instance_count, cells, "the buffer stayed as it was")
+	view.free()

@@ -23,6 +23,8 @@ const MONITORS := {
 	"qubist/drag/snap_origins": "_snap_origins",
 	"qubist/drag/snap_searches_per_sec": "_snap_searches_per_sec",
 	"qubist/drag/snap_search_usec": "_snap_search_usec",
+	"qubist/drag/spots_prepared_per_sec": "_spots_prepared_per_sec",
+	"qubist/drag/start_usec": "_drag_start_usec",
 	"qubist/sky/falling": "_sky_falling",
 	"qubist/sky/crossfading": "_sky_crossfading",
 	"qubist/sky/shape_rebuilds_per_sec": "_sky_shape_rebuilds_per_sec",
@@ -179,6 +181,14 @@ func _snap_searches_per_sec() -> float:
 
 func _snap_search_usec() -> float:
 	return PerfCounters.value(PerfCounters.SNAP_SEARCH_USEC) if _dragging() else 0.0
+
+
+func _spots_prepared_per_sec() -> float:
+	return rate(PerfCounters.SPOTS_PREPARED)
+
+
+func _drag_start_usec() -> float:
+	return PerfCounters.value(PerfCounters.DRAG_START_USEC) if _dragging() else 0.0
 
 
 func _sky_falling() -> int:
