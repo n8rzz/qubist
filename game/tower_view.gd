@@ -7,8 +7,10 @@ extends Node3D
 ##
 ## The two effects over the tower live in their own classes (#235): the
 ## line-clear burst in game/clear_burst.gd and the loss crumble in
-## game/tower_crumble.gd. This holds one of each as a child and passes play,
-## finish and clear through to them.
+## game/tower_crumble.gd. This holds one of each as a child, as `burst` and
+## `crumble`, and passes play, finish and clear through to them. What they
+## are drawing is read off them directly (#372); the view does not forward
+## their counters.
 
 ## Emitted when the move animation ends (or is skipped). Not emitted when it is
 ## cancelled.
@@ -86,6 +88,16 @@ const WARM_SIZE := 0.002
 
 var grid_size := Vector3i(6, 6, 12)
 var rig: CameraRig
+## The line clear over the tower (#24): landing and breaking cubes, chips and
+## dust. Read its counts and state from here (#372); play and finish it
+## through play_move() and finish_move_animation(), which keep the rest of
+## the view in step.
+var burst := ClearBurst.new()
+## The tower coming down on a loss (#132), and the rubble it leaves. Read its
+## counts and rests from here (#372); play and finish it through
+## play_crumble() and finish_crumble(), which keep the rest of the view in
+## step.
+var crumble := TowerCrumble.new()
 
 var _solid := MultiMeshInstance3D.new()
 var _faded := MultiMeshInstance3D.new()
@@ -97,11 +109,6 @@ var _ghost_fill := MeshInstance3D.new()
 var _ghost_lines := MeshInstance3D.new()
 var _ghost_fill_material := _ghost_shell_material()
 var _ghost_lines_material := _ghost_line_material()
-## The line clear over the tower (#24): landing and breaking cubes, chips and
-## dust.
-var _burst := ClearBurst.new()
-## The tower coming down on a loss (#132), and the rubble it leaves.
-var _crumble := TowerCrumble.new()
 ## The sweep pane and the lit faces under it, in one mesh.
 var _sweep := MeshInstance3D.new()
 var _sweep_material := _sweep_plane_material()
@@ -174,14 +181,14 @@ func setup(size: Vector3i) -> void:
 
 	# Landing cubes share the placed cubes' material, so set_snow() reaches
 	# them too.
-	_burst.changed.connect(request_render)
-	_burst.finished.connect(move_animation_finished.emit)
-	add_child(_burst)
-	_burst.setup(size, rig, _solid.material_override as ShaderMaterial)
-	_crumble.changed.connect(request_render)
-	_crumble.finished.connect(crumble_finished.emit)
-	add_child(_crumble)
-	_crumble.setup(size, rig)
+	burst.changed.connect(request_render)
+	burst.finished.connect(move_animation_finished.emit)
+	add_child(burst)
+	burst.setup(size, rig, _solid.material_override as ShaderMaterial)
+	crumble.changed.connect(request_render)
+	crumble.finished.connect(crumble_finished.emit)
+	add_child(crumble)
+	crumble.setup(size, rig)
 
 	_follow_view()
 
@@ -339,7 +346,7 @@ func grid_ticks_visible() -> bool:
 ## Draws nothing once the tower has crumbled, until clear_crumble().
 func update_blocks(cells: Array, faded: Dictionary, behind := {}) -> void:
 	_end_warm_up(false)
-	if _crumble.has_crumbled():
+	if crumble.has_crumbled():
 		cells = []
 	var solid: Array = []
 	var faint: Array = []
@@ -347,7 +354,7 @@ func update_blocks(cells: Array, faded: Dictionary, behind := {}) -> void:
 	for c in cells:
 		if faded.has(c):
 			faint.append(c)
-		elif _burst.is_landing(c):
+		elif burst.is_landing(c):
 			continue
 		elif behind.has(c):
 			light.append(c)
@@ -405,7 +412,7 @@ func set_sweep(plane: Array, toward: Vector3i, cap_cells: Array) -> void:
 ## the tower has crumbled.
 func set_sweep_alpha(alpha: float) -> void:
 	_sweep_material.albedo_color = Color(1, 1, 1, alpha)
-	_sweep.visible = alpha > 0.0 and not _crumble.has_crumbled()
+	_sweep.visible = alpha > 0.0 and not crumble.has_crumbled()
 	request_render()
 
 
@@ -492,26 +499,21 @@ func _build_ghost_lines(cells: Array) -> void:
 ## grid should already hold the result of the move; call update_blocks()
 ## after this so the landing cubes are left out.
 func play_move(placed: Array, cleared: Array, skip: Dictionary, line_count := 1) -> void:
-	_burst.play(placed, cleared, skip, line_count)
+	burst.play(placed, cleared, skip, line_count)
 
 
 func is_animating() -> bool:
-	return _burst.is_playing()
+	return burst.is_playing()
 
 
 ## Jumps the move animation to its end, emitting move_animation_finished.
 func finish_move_animation() -> void:
-	_burst.finish()
+	burst.finish()
 
 
 ## Stops the move animation without emitting move_animation_finished.
 func cancel_move_animation() -> void:
-	_burst.cancel()
-
-
-## Cubes drawn breaking up in a line clear.
-func clearing_count() -> int:
-	return _burst.clearing_count()
+	burst.cancel()
 
 
 # --- The crumble (#132), played by game/tower_crumble.gd ---
@@ -523,45 +525,30 @@ func clearing_count() -> int:
 ## hidden meanwhile. Emits crumble_finished when the rubble has settled.
 func play_crumble(cells: Array) -> void:
 	cancel_move_animation()
-	_crumble.play(cells)
+	crumble.play(cells)
 	hide_ghost()
 	set_sweep_alpha(0.0)
 	update_blocks([], {})
 
 
 func is_crumbling() -> bool:
-	return _crumble.is_playing()
+	return crumble.is_playing()
 
 
 ## True from play_crumble() until clear_crumble(), the rubble included.
 func has_crumbled() -> bool:
-	return _crumble.has_crumbled()
+	return crumble.has_crumbled()
 
 
 ## Jumps the crumble to its settled rubble, emitting crumble_finished.
 func finish_crumble() -> void:
-	_crumble.finish()
+	crumble.finish()
 
 
 ## Sweeps the rubble away and lets update_blocks() draw placed cubes again,
 ## without emitting crumble_finished.
 func clear_crumble() -> void:
-	_crumble.clear_rubble()
-
-
-## Whole cubes drawn shaking before they break.
-func crumbling_count() -> int:
-	return _crumble.crumbling_count()
-
-
-## Rubble pieces drawn.
-func rubble_count() -> int:
-	return _crumble.rubble_count()
-
-
-## Where each rubble piece comes to rest, in the tower's space.
-func rubble_rests() -> Array[Vector3]:
-	return _crumble.rubble_rests()
+	crumble.clear_rubble()
 
 
 ## Placed cubes drawn solid. None while the tower is crumbled.
