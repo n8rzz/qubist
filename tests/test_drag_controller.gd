@@ -145,9 +145,9 @@ func _check_same_as_uncached(drag, piece, note: String) -> void:
 	for y in range(0, int(VIEW_SIZE.y), PROBE_STEP):
 		for x in range(0, int(VIEW_SIZE.x), PROBE_STEP):
 			var point := Vector2(x, y)
-			var cached: Array = drag._find_snap(point)
+			var found: bool = drag._find_snap(point)
 			var fresh := _uncached_snap(drag, piece, point)
-			if cached != fresh:
+			if found != fresh[0] or (found and drag._snap_origin != fresh[1]):
 				mismatches += 1
 			if fresh[0]:
 				snapped += 1

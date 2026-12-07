@@ -43,6 +43,10 @@ var prepared_starts := 0
 var _index := -1
 var _has_target := false
 var _target := Vector3i.ZERO
+## Where _find_snap() last landed, meaningful only when it returned true. A
+## field rather than part of a returned record because it runs on every
+## frame of a drag (#376).
+var _snap_origin := Vector3i.ZERO
 ## The dragged piece's legal origins (before `allowed_origins`) and their
 ## piece centers in world space, worked out once per drag: the grid can't
 ## change during a drag (#316). Usually prepare() worked them out before the
@@ -90,13 +94,8 @@ func update(finger: Vector2) -> void:
 	preview.position = lifted - preview.size * 0.5
 
 	var rect: Rect2 = host.viewport_box.get_global_rect()
-	var over_tower := rect.has_point(lifted)
-	var found := false
-	var origin := Vector3i.ZERO
-	if over_tower:
-		var snap: Array = _find_snap(lifted - rect.position)
-		found = snap[0]
-		origin = snap[1]
+	var found := rect.has_point(lifted) and _find_snap(lifted - rect.position)
+	var origin := _snap_origin if found else Vector3i.ZERO
 
 	if found != _has_target or origin != _target:
 		_has_target = found
@@ -264,13 +263,17 @@ func _update_points() -> void:
 	projections += 1
 
 
-## Nearest legal origin whose piece center projects within SNAP_RADIUS of
-## `point` (in the tower viewport). Returns [found: bool, origin: Vector3i].
-## Uses the spots cached in start().
-func _find_snap(point: Vector2) -> Array:
+## Snaps to the nearest legal origin whose piece center projects within
+## SNAP_RADIUS of `point` (in the tower viewport), from the spots cached in
+## start(). Returns whether there was one and, when there was, leaves it in
+## `_snap_origin`.
+##
+## The origin comes back in a field rather than a returned record because a
+## drag calls this on every frame, and a record would allocate on each of
+## them (#376).
+func _find_snap(point: Vector2) -> bool:
 	_update_points()
 	var best_distance := SNAP_RADIUS
-	var best := Vector3i.ZERO
 	var found := false
 	var count := 0
 	for i in range(_legal.size()):
@@ -280,7 +283,7 @@ func _find_snap(point: Vector2) -> Array:
 		var d: float = _points[i].distance_to(point)
 		if d < best_distance:
 			best_distance = d
-			best = _legal[i]
+			_snap_origin = _legal[i]
 			found = true
 	PerfCounters.set_value(PerfCounters.SNAP_ORIGINS, count)
-	return [found, best]
+	return found
