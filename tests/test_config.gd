@@ -247,6 +247,20 @@ func test_signature_changes_with_tray_and_grid_size() -> void:
 		check(other != base, "grid %s changes it" % axis)
 
 
+## The signature is hashed once and kept (#367), so a config filled from
+## different data has to work out a fresh one rather than hand back the old.
+func test_signature_is_refreshed_by_apply() -> void:
+	var dot := {"pieces": [{"id": "dot", "cells": [[0, 0, 0]]}]}
+	var bar := {"pieces": [{"id": "bar", "cells": [[0, 0, 0], [1, 0, 0]]}]}
+	var cfg := Config.new({"tray_size": 3}, dot)
+	var before := cfg.signature()
+	check_eq(cfg.signature(), before, "repeat calls agree")
+
+	cfg.apply({"tray_size": 4}, bar)
+	check(cfg.signature() != before, "apply() changes it")
+	check_eq(cfg.signature(), Config.new({"tray_size": 4}, bar).signature())
+
+
 ## An entry with no cells logs a push_error and is skipped, "all" or not.
 func test_entry_with_no_cells_is_skipped() -> void:
 	var cfg := (
