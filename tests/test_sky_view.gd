@@ -452,14 +452,16 @@ func test_features_by_view() -> void:
 func test_falling_particles_fall_and_loop() -> void:
 	for kind in SkyWeather.FALLING:
 		for i in 5:
-			var a: Array = SkyWeather.falling_at(kind, i, 0.0)
-			var b: Array = SkyWeather.falling_at(kind, i, 0.5)
-			var p: float = a[2]
-			if p < 0.9:
-				check(b[0].y > a[0].y, "%s %d falls" % [kind, i])
+			var a := SkyWeather.falling_at(kind, i, 0.0)
+			var b := SkyWeather.falling_at(kind, i, 0.5)
+			if a.progress < 0.9:
+				check(b.position.y > a.position.y, "%s %d falls" % [kind, i])
 			for step in 50:
-				var at: Array = SkyWeather.falling_at(kind, i, step * 1.3)
-				check(at[0].y >= -40.0 and at[0].y <= 640.0, "%s %d stays in its band" % [kind, i])
+				var at := SkyWeather.falling_at(kind, i, step * 1.3)
+				check(
+					at.position.y >= -40.0 and at.position.y <= 640.0,
+					"%s %d stays in its band" % [kind, i]
+				)
 
 
 func test_still_sky_stops_the_clock() -> void:

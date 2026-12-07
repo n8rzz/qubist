@@ -31,11 +31,11 @@ func test_particles_fall_where_they_did() -> void:
 	for kind in SkyWeather.FALLING:
 		for i in int(SkyWeather.FALLING[kind][0]):
 			for seconds in [0.0, 3.7, 61.2, 1234.5]:
-				var now: Array = SkyWeather.falling_at(kind, i, seconds)
+				var now := SkyWeather.falling_at(kind, i, seconds)
 				var before := _falling_before(kind, i, seconds)
-				check(now[0].is_equal_approx(before[0]), "%s %d at %s" % [kind, i, seconds])
-				check(is_equal_approx(now[1], before[1]), "%s %d turn" % [kind, i])
-				check(is_equal_approx(now[2], before[2]), "%s %d progress" % [kind, i])
+				check(now.position.is_equal_approx(before[0]), "%s %d at %s" % [kind, i, seconds])
+				check(is_equal_approx(now.turn, before[1]), "%s %d turn" % [kind, i])
+				check(is_equal_approx(now.progress, before[2]), "%s %d progress" % [kind, i])
 
 
 func test_blobs_keep_their_shape() -> void:

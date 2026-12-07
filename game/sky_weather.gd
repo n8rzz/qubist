@@ -156,13 +156,27 @@ func _draw() -> void:
 						_draw_falling(feature, night, k, seconds, layer.weight)
 
 
-## Where falling particle `i` of `kind` is, as [position in the design
-## frame, turn in radians, progress 0–1 down its fall].
-static func falling_at(kind: String, i: int, seconds: float) -> Array:
+## One falling particle at a moment.
+class Drop:
+	## Where it is, in the design's 390 × 844 frame.
+	var position: Vector2
+	## How far it has turned, in radians.
+	var turn: float
+	## How far down its fall it is, 0 at the top to 1 at the bottom.
+	var progress: float
+
+	func _init(for_position: Vector2, for_turn: float, for_progress: float) -> void:
+		position = for_position
+		turn = for_turn
+		progress = for_progress
+
+
+## Where falling particle `i` of `kind` is, `seconds` into the sky's clock.
+static func falling_at(kind: String, i: int, seconds: float) -> Drop:
 	_build_tables()
 	var at: Array = _particles[kind][i]
 	var p := fposmod(seconds / at[0] + at[1], 1.0)
-	return [Vector2(at[4] + at[2] * p, -40.0 + 680.0 * p), at[3] * p, p]
+	return Drop.new(Vector2(at[4] + at[2] * p, -40.0 + 680.0 * p), at[3] * p, p)
 
 
 func _draw_falling(kind: String, night: bool, k: Vector2, seconds: float, alpha: float) -> void:
