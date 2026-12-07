@@ -64,9 +64,9 @@ var _points_viewport := Vector2.ZERO
 ## own spots even when the camera hasn't moved since the last one.
 var _points_stale := true
 ## Spots worked out before the drag by prepare(), so its first frame doesn't
-## pay for the search (#355): piece to [origins, centers], as _spots()
-## returns them. Held by reference, never changed in place, so start() can
-## take them without a copy.
+## pay for the search (#355): piece to its Spots, as _spots() returns them.
+## Held by reference, never changed in place, so start() can take them
+## without a copy.
 var _ready_spots := {}
 ## The grid revision (Grid.revision) `_ready_spots` was worked out from. The
 ## whole lot is dropped as soon as the tower changes, since a search only
@@ -215,31 +215,42 @@ func _legal_positions(piece, count := PerfCounters.SNAP_SEARCHES) -> Array[Vecto
 	return legal
 
 
-## Where `piece` may go and each spot's piece center in world space, as
-## [Array[Vector3i], PackedVector3Array]. Neither is changed afterwards, so
-## a prepared pair can be handed straight to a drag.
-func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Array:
+## Where a piece may go and each spot's piece center in world space, the
+## two lined up by index. Named fields rather than a two-element array, so a
+## typo in an index is a compile error (#376).
+class Spots:
+	var origins: Array[Vector3i] = []
+	var centers := PackedVector3Array()
+
+	func _init(for_origins: Array[Vector3i], for_centers: PackedVector3Array) -> void:
+		origins = for_origins
+		centers = for_centers
+
+
+## Where `piece` may go and each spot's piece center. Neither field is
+## changed afterwards, so a prepared pair can be handed straight to a drag.
+func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Spots:
 	var legal := _legal_positions(piece, count)
 	var centers := PackedVector3Array()
 	centers.resize(legal.size())
 	for i in range(legal.size()):
 		centers[i] = ViewMath.cells_center(piece.cells_at(legal[i]), host.config.grid_size)
-	return [legal, centers]
+	return Spots.new(legal, centers)
 
 
 ## Takes the spots for `piece` for the whole drag: prepare()'s, when it got
 ## to this piece and the tower hasn't changed since, or a fresh search. The
 ## screen points are projected on the first search.
 func _cache_snaps(piece) -> void:
-	var ready: Array = []
+	var ready: Spots = null
 	if _ready_revision == host.game.grid.revision:
-		ready = _ready_spots.get(piece, [])
-	if ready.is_empty():
+		ready = _ready_spots.get(piece)
+	if ready == null:
 		ready = _spots(piece)
 	else:
 		prepared_starts += 1
-	_legal = ready[0]
-	_centers = ready[1]
+	_legal = ready.origins
+	_centers = ready.centers
 	_points.clear()
 	_points_stale = true
 
