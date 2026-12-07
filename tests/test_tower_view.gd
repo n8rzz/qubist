@@ -100,6 +100,33 @@ func test_camera_moves_ask_for_a_render() -> void:
 	_free_view(view)
 
 
+## The dirty checks that follow the camera — this one and the axis labels'
+## (#319) — read the rig into one record rather than build an array of the
+## same fields to compare every frame (#376).
+func test_camera_view_reads_a_rig_in_place() -> void:
+	var seen := TowerRender.CameraView.new()
+	check(not seen.take(null), "no rig at all reads as no move")
+	var rig := CameraRig.new()
+	check(seen.take(rig), "the first read counts as a move")
+	check(not seen.take(rig), "the same view does not")
+	rig.rotation.y += 0.1
+	check(seen.take(rig), "a turn")
+	rig.position.y += 1.0
+	check(seen.take(rig), "a height")
+	rig.camera.position.z += 1.0
+	check(seen.take(rig), "the camera pulling back")
+	rig.camera.size += 1.0
+	check(seen.take(rig), "a zoom")
+	rig.camera.h_offset = 0.2
+	check(seen.take(rig), "a shake sideways")
+	rig.camera.v_offset = 0.3
+	check(seen.take(rig), "a shake up")
+	check(not seen.take(rig), "and then it holds still")
+	check(seen.take(null), "the rig going away")
+	check(not seen.take(null), "and staying away")
+	rig.free()
+
+
 func test_sun_turns_only_when_the_view_yaw_changes() -> void:
 	var view := TowerView.new()
 	view.rig = CameraRig.new()

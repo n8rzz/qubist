@@ -50,9 +50,15 @@ var _target := Vector3i.ZERO
 var _legal: Array[Vector3i] = []
 var _centers := PackedVector3Array()
 ## `_centers` projected into the tower viewport, and the camera state they
-## were projected with. Projected again only when that state changes.
+## were projected with, held field by field rather than as an array built
+## per frame to compare (#376). Projected again only when that state changes.
 var _points := PackedVector2Array()
-var _points_view: Array = []
+var _points_transform := Transform3D()
+var _points_projection := Projection()
+var _points_viewport := Vector2.ZERO
+## Whether `_points` belongs to an earlier piece, so a new drag projects its
+## own spots even when the camera hasn't moved since the last one.
+var _points_stale := true
 ## Spots worked out before the drag by prepare(), so its first frame doesn't
 ## pay for the search (#355): piece to [origins, centers], as _spots()
 ## returns them. Held by reference, never changed in place, so start() can
@@ -133,7 +139,7 @@ func clear() -> void:
 	_legal = []
 	_centers = PackedVector3Array()
 	_points.clear()
-	_points_view = []
+	_points_stale = true
 	if host.drag_preview != null:
 		host.drag_preview.visible = false
 	if host.tower != null:
@@ -236,28 +242,36 @@ func _cache_snaps(piece) -> void:
 	_legal = ready[0]
 	_centers = ready[1]
 	_points.clear()
-	_points_view = []
+	_points_stale = true
 
 
-## What the tower's projection depends on: the camera's transform (with the
-## shake offsets), its projection (zoom) and the viewport size. Changes while
-## the view turns, zooms or shakes.
-func _view_state() -> Array:
+## Whether what the tower's projection depends on has changed since the
+## points were projected, remembering what it is now either way: the
+## camera's transform (with the shake offsets), its projection (zoom) and
+## the viewport size. Changes while the view turns, zooms or shakes.
+func _view_moved() -> bool:
 	var tower = host.tower
 	var camera = tower.rig.camera
-	return [
-		camera.get_camera_transform(),
-		camera.get_camera_projection(),
-		tower.get_viewport().get_visible_rect().size,
-	]
+	var transform: Transform3D = camera.get_camera_transform()
+	var projection: Projection = camera.get_camera_projection()
+	var viewport: Vector2 = tower.get_viewport().get_visible_rect().size
+	var moved := (
+		transform != _points_transform
+		or projection != _points_projection
+		or viewport != _points_viewport
+	)
+	_points_transform = transform
+	_points_projection = projection
+	_points_viewport = viewport
+	return moved
 
 
 ## Projects the cached centers again if the camera moved since the last time.
 func _update_points() -> void:
-	var view := _view_state()
-	if view == _points_view and _points.size() == _centers.size():
+	var moved := _view_moved()
+	if not moved and not _points_stale and _points.size() == _centers.size():
 		return
-	_points_view = view
+	_points_stale = false
 	_points.resize(_centers.size())
 	for i in range(_centers.size()):
 		_points[i] = host.tower.project_point(_centers[i])

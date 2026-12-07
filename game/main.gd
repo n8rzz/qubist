@@ -158,9 +158,13 @@ var _pending_game_over := false
 ## True while game.place() runs, so a game over it raises waits for the
 ## move's animation, which starts just after.
 var _placing := false
-## What the axis labels were last placed for (see _axis_label_view), so idle
-## frames skip them (#319).
-var _axis_labels_placed_for: Array = []
+## What the axis labels were last placed for (see _axis_labels_moved), so
+## idle frames skip them (#319). Read in place, so the check allocates
+## nothing per frame (#376).
+var _axis_labels_camera := TowerRender.CameraView.new()
+var _axis_labels_viewport := Vector2i.ZERO
+var _axis_labels_grid := Vector3i.ZERO
+var _axis_labels_sizes := PackedVector2Array()
 
 
 func _ready() -> void:
@@ -366,13 +370,12 @@ func _update_axis_labels(delta: float) -> void:
 	# The front corner swaps halfway through a turn, so hide the labels until
 	# the turn ends rather than have them jump.
 	var target := 0.0 if tower.rig.is_turning() else 1.0
-	var view := _axis_label_view()
+	var moved := _axis_labels_moved()
 	var fading := false
 	for label in axis_labels:
 		fading = fading or label.modulate.a != target
-	if not fading and view == _axis_labels_placed_for:
+	if not fading and not moved:
 		return
-	_axis_labels_placed_for = view
 	var points := tower.axis_label_points(AXIS_LABEL_GAP)
 	for i in range(axis_labels.size()):
 		var label := axis_labels[i]
@@ -381,16 +384,28 @@ func _update_axis_labels(delta: float) -> void:
 	PerfCounters.bump(PerfCounters.LABEL_UPDATES, axis_labels.size())
 
 
-## Everything the axis labels' places depend on: the camera as the tower's
-## renderer sees it (turn, height, zoom and shake; TowerRender.view_of), the
-## tower's viewport size and grid, and the labels' own sizes.
-func _axis_label_view() -> Array:
-	var view := TowerRender.view_of(tower.rig)
-	view.append(tower_viewport.size)
-	view.append(tower.grid_size)
-	for label in axis_labels:
-		view.append(label.size)
-	return view
+## Whether anything the axis labels' places depend on has changed since they
+## were last placed, remembering what it is now either way: the camera as the
+## tower's renderer sees it (turn, height, zoom and shake;
+## TowerRender.CameraView), the tower's viewport size and grid, and the
+## labels' own sizes.
+func _axis_labels_moved() -> bool:
+	var moved := _axis_labels_camera.take(tower.rig)
+	if _axis_labels_viewport != tower_viewport.size:
+		_axis_labels_viewport = tower_viewport.size
+		moved = true
+	if _axis_labels_grid != tower.grid_size:
+		_axis_labels_grid = tower.grid_size
+		moved = true
+	if _axis_labels_sizes.size() != axis_labels.size():
+		_axis_labels_sizes.resize(axis_labels.size())
+		moved = true
+	# A count, not range(): an array per frame is what this check is avoiding.
+	for i in axis_labels.size():
+		if _axis_labels_sizes[i] != axis_labels[i].size:
+			_axis_labels_sizes[i] = axis_labels[i].size
+			moved = true
+	return moved
 
 
 # --- Input ---

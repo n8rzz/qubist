@@ -30,8 +30,9 @@ const IDLE_REFRESH_SECONDS := 1.0
 ## such a frame asks for more than one (see request()).
 var _requested := 1
 var _since_draw := 0.0
-## The camera as should_render() last saw it, to tell when it moved.
-var _seen_view: Array = []
+## The camera as should_render() last saw it, to tell when it moved. Read
+## in place, so the check costs nothing but the comparison (#376).
+var _seen := CameraView.new()
 
 
 ## Applies the render cost knobs to the SubViewport the tower draws into.
@@ -64,12 +65,11 @@ func is_requested() -> bool:
 ## Whether to draw this frame, `delta` seconds after the last call. Draws
 ## every frame while `active` (the frame pacer's active state) or `busy` (an
 ## animation or a turn is running); otherwise only after request(), when
-## `view` (what the camera sees from) differs from last time, or every
+## `rig`'s camera has moved since the last call, or every
 ## IDLE_REFRESH_SECONDS.
-func should_render(active: bool, delta: float, view: Array, busy := false) -> bool:
+func should_render(active: bool, delta: float, rig: Node3D, busy := false) -> bool:
 	_since_draw += delta
-	var moved := view != _seen_view
-	_seen_view = view
+	var moved := _seen.take(rig)
 	var want := (
 		active
 		or busy
@@ -83,12 +83,43 @@ func should_render(active: bool, delta: float, view: Array, busy := false) -> bo
 	return want
 
 
-## What `rig`'s camera sees from: the rig's turn and height, the zoom and the
-## shake offsets. Empty without a rig.
-static func view_of(rig: Node3D) -> Array:
-	if rig == null:
-		return []
-	var camera: Camera3D = rig.camera
-	return [
-		rig.rotation, rig.position, camera.position, camera.size, camera.h_offset, camera.v_offset
-	]
+## What a camera rig's camera sees from: the rig's turn and height, the zoom
+## and the shake offsets. A dirty check keeps one of these and reads the rig
+## into it with take(), rather than building an array of the same fields to
+## compare every frame (#376).
+class CameraView:
+	var rotation := Vector3.ZERO
+	var position := Vector3.ZERO
+	var camera_position := Vector3.ZERO
+	## The orthographic camera's size, which is the zoom.
+	var size := 0.0
+	var h_offset := 0.0
+	var v_offset := 0.0
+	## Whether a rig has been read at all, so the first read counts as a move.
+	var present := false
+
+	## Reads what `rig` sees from, and returns whether any of it has changed
+	## since the last read. A null rig reads as nothing.
+	func take(rig: Node3D) -> bool:
+		if rig == null:
+			var had := present
+			present = false
+			return had
+		var camera: Camera3D = rig.camera
+		var moved := (
+			not present
+			or rotation != rig.rotation
+			or position != rig.position
+			or camera_position != camera.position
+			or size != camera.size
+			or h_offset != camera.h_offset
+			or v_offset != camera.v_offset
+		)
+		rotation = rig.rotation
+		position = rig.position
+		camera_position = camera.position
+		size = camera.size
+		h_offset = camera.h_offset
+		v_offset = camera.v_offset
+		present = true
+		return moved
