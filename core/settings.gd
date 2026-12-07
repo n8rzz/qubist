@@ -74,12 +74,9 @@ func _init() -> void:
 
 func to_dict() -> Dictionary:
 	var data := {"version": SAVE_VERSION}
-	for key in DEFAULTS:
-		data[key] = get(key)
-	for key in VOLUME_DEFAULTS:
-		data[key] = get(key)
-	for key in CHOICE_DEFAULTS:
-		data[key] = get(key)
+	for defaults in [DEFAULTS, VOLUME_DEFAULTS, CHOICE_DEFAULTS]:
+		for key in defaults:
+			data[key] = get(key)
 	return data
 
 

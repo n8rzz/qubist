@@ -29,25 +29,30 @@ static func can_place(grid, piece, origin: Vector3i) -> bool:
 
 ## Every origin where the piece can be placed, layer by layer from the floor.
 static func legal_positions(grid, piece) -> Array[Vector3i]:
-	return _scan(grid, piece, false)
+	var out: Array[Vector3i] = []
+	_scan(grid, piece, out)
+	return out
 
 
 static func has_any_legal(grid, piece) -> bool:
-	return not _scan(grid, piece, true).is_empty()
+	return _scan(grid, piece, null)
 
 
-## Legal origins in floor-up order. With `first_only`, stops at the first one.
-static func _scan(grid, piece, first_only: bool) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
+## Appends every legal origin to `out`, in floor-up order, and returns whether
+## there is at least one. Pass `out` as null to only ask the question: the scan
+## then stops at the first origin and allocates nothing (#375).
+static func _scan(grid, piece, out) -> bool:
+	var found := false
 	for h in range(grid.height - piece.size.z + 1):
 		for y in range(grid.depth - piece.size.y + 1):
 			for x in range(grid.width - piece.size.x + 1):
 				var origin := Vector3i(x, y, h)
 				if can_place(grid, piece, origin):
+					if out == null:
+						return true
 					out.append(origin)
-					if first_only:
-						return out
-	return out
+					found = true
+	return found
 
 
 ## The cells of the line along `axis` that passes through `through`.

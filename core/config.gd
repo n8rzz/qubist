@@ -5,6 +5,7 @@ extends RefCounted
 ## anything left out falls back to the defaults below.
 
 const Piece := preload("res://core/piece.gd")
+const SaveFile := preload("res://core/save_file.gd")
 
 const DEFAULT_GAME_PATH := "res://config/game.json"
 const DEFAULT_PIECES_PATH := "res://config/pieces.json"
@@ -28,16 +29,11 @@ func _init(game_data: Dictionary = {}, pieces_data: Dictionary = {}) -> void:
 	apply(game_data, pieces_data)
 
 
+## Reads one of the config/*.json files, or {} if it is missing or is not a
+## JSON object. Unlike a save, a config ships with the build, so either is an
+## error rather than a warning (#375).
 static func load_json(path: String) -> Dictionary:
-	var text := FileAccess.get_file_as_string(path)
-	if text.is_empty():
-		push_error("Could not read config file %s" % path)
-		return {}
-	var parsed = JSON.parse_string(text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		push_error("Config file %s is not a JSON object" % path)
-		return {}
-	return parsed
+	return SaveFile.read(path, true)
 
 
 func apply(game_data: Dictionary, pieces_data: Dictionary) -> void:

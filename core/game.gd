@@ -93,7 +93,9 @@ func place(tray_index: int, origin: Vector3i) -> Dictionary:
 		lengths.append(line.cells.size())
 		for c in line.cells:
 			cleared[c] = true
-	for c in cleared:
+	# One array for the signal and the result, instead of one each (#375).
+	var cleared_cells: Array = cleared.keys()
+	for c in cleared_cells:
 		grid.set_filled(c, false)
 
 	if lines.is_empty():
@@ -108,7 +110,7 @@ func place(tray_index: int, origin: Vector3i) -> Dictionary:
 	score += int(breakdown.total)
 
 	if not lines.is_empty():
-		lines_cleared.emit(lines, cleared.keys())
+		lines_cleared.emit(lines, cleared_cells)
 
 	# Clears resolve before the game-over check.
 	if _tray_is_empty():
@@ -123,7 +125,7 @@ func place(tray_index: int, origin: Vector3i) -> Dictionary:
 		"origin": origin,
 		"placed": placed,
 		"lines": lines,
-		"cleared": cleared.keys(),
+		"cleared": cleared_cells,
 		"score": breakdown,
 		"game_over": is_over,
 	}
