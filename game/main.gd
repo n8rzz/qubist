@@ -198,10 +198,10 @@ func _ready() -> void:
 	# before it has drawn a frame (#355).
 	tower.warm_passes()
 	if OS.is_debug_build():
-		var args := OS.get_cmdline_args()
-		args.append_array(OS.get_cmdline_user_args())
-		if "--benchmark" in args:
-			var options: Dictionary = load(BENCH_RUN_PATH).options_from(args)
+		var bench_run := load(BENCH_RUN_PATH)
+		var args: PackedStringArray = bench_run.command_line()
+		if bench_run.requested(args):
+			var options: Dictionary = bench_run.options_from(args)
 			start_benchmark.call_deferred(options)
 
 
