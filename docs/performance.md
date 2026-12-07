@@ -6,7 +6,7 @@ There are five tools, from quickest to most realistic:
 
 | Tool | What it measures | Where |
 | --- | --- | --- |
-| `tools/benchmark.gd` | CPU time of the per-frame work: sky, weather and Home art drawing, the island, the SkyView helpers, the drag snap search, and the game screen's `_process` | Headless, on a desktop |
+| `tools/benchmark.gd` | CPU time of the per-frame work: sky, weather and Home art drawing, the island, the SkyView helpers, the drag snap search, the game screen's `_process`, and the frame a piece is dropped (the placement, the dealer and the save) | Headless, on a desktop |
 | Perf monitor (`game/perf_monitor.gd`) | Frame rate, frame, process and busy times, draw calls, the CPU and GPU render time of the screen and the tower, node counts, render memory and the main custom monitors, for each screen | Debug builds, on the device |
 | Custom monitors (`game/custom_monitors.gd`) | Game counters (cubes drawn, snap search, tower renders, sky and island rebuilds…), graphed live next to the engine's | Debug builds, in the editor's Debugger › Monitors |
 | Benchmark scene (`game/bench_run.gd`) | The perf monitor's numbers for a fixed, scripted worst case, the same on every run, plus a leak check, written to one JSON file per run | Debug builds, on the device or a desktop |
@@ -18,11 +18,17 @@ There are five tools, from quickest to most realistic:
 godot --headless --path . --script res://tools/benchmark.gd
 ```
 
-Options: `--frames=N` (frames per drawing case, default 120), `--calls=N` (calls per function case, default 2000), `--only=sky,home_art,island,sky_view,snap,main` and `--csv=PATH`. A full run takes about a minute.
+Options: `--frames=N` (frames per drawing case, default 120), `--calls=N` (calls per function case, default 2000), `--only=sky,home_art,island,sky_view,snap,place,main`, `--fills=30,60,75` (the tower fills the `place` section runs at, as percentages) and `--csv=PATH`. A full run takes about a minute.
 
 Each row is one case. It shows how many times the case ran, and the average, 95th-percentile and worst time of one run in microseconds. Headless has no GPU, so this covers only the CPU side, and a desktop is several times faster than a phone. Only compare runs from the same machine, and close other heavy apps first. Look at the averages; a single worst time is often noise.
 
 To compare a change, run it on `main` and on your branch with `--csv`, then diff the two files.
+
+**The `place` section** (#369) covers the frame the player drops a piece, which nothing measured before — which is how the costs in #367 and #368 went unnoticed. It plays one scripted move on a tower of each fill in `--fills` and times, as its own case: `Game.place()` on a move that clears a line and on one that clears nothing, the line scan, the game-over check, `Dealer.deal()`, `Game.to_dict()`, `Config.signature()` and `SaveFile.write()`. Every row is named after the fill the tower reached, so `place 60% Dealer.deal` is one case at one fill.
+
+`Game.place()` is a move's whole core cost — it snapshots the game for the undo, clears the lines through the piece, and runs the game-over check — and the rows under it are those parts on their own. The cases that change the game are put back between calls, and the reset isn't timed.
+
+The towers are built cell by cell, lowest first in a column picked at random, as play stacks them, with a hole left now and then (a piece may overhang, and a clear leaves what was above it floating). No cell is kept if it fills a line, because **no tower with a full line in it can be reached in play**: the line clears the moment it fills. That caps a line-free tower at 10 of every 12 cells — each line of 6 needs an empty, so each 6×6 layer needs 6 — and this stacker reaches about 77%. Ask `--fills` for more and it fills the rest without the rule and says so in the output: those rows are a stress case, not a state the game can be in.
 
 ## 2. Perf monitor (on the device)
 
@@ -213,6 +219,42 @@ After #314 (sky parts drawn once, then moved and faded), same Mac, 2026-11-29, b
 | Sky backdrop, crossfade / Christmas | ~1065 / ~800 | ~400 / ~300 |
 | Sky weather, per view | 50–280 | 40–210 (snow the most) |
 | Sky weather, crossfade | ~535 | ~235 |
+
+### Placement path (the drop frame)
+
+Same Mac, Godot 4.7.2, `--only=place` with the default options, 2026-12-06 at `03fe5db`. Averages in microseconds, of two runs on the same machine; where the two differed by more than a tenth, the range is given. This is the first baseline for this path (#369).
+
+| Case | 30% full | 60% full | 75% full |
+| --- | ---: | ---: | ---: |
+| `Game.place()`, the move clears a line | 146 | 147 | 158 |
+| `Game.place()`, the move clears nothing | 357–381 | 699 | 809 |
+| `Rules.full_lines_through()` on the move's cells | 38–42 | 46 | 43 |
+| `Rules.has_any_legal()`, per piece over all 81 | 190 | 466–495 | 602 |
+| `Rules.has_any_legal()`, whole tray of 3, no early exit | 740 | 1451–1543 | 1783 |
+| `Game.check_game_over()`, stops at the first piece that fits | 35–40 | 36 | 35–38 |
+| `Dealer.deal()` | 247–259 | 520 | 782–923 |
+| `Game.to_dict()` | 9–10 | 11 | 10 |
+| `Config.signature()` | 0.3 | 0.2 | 0.3 |
+| `SaveFile.write()` | 709–936 | 641–736 | 714 |
+
+What the rows say:
+
+- **The placement itself is flat and cheap.** `Game.place()` on a clearing move is ~150 µs at every fill: the grid writes, the line scan (~40 µs) and the undo snapshot (~10 µs) don't care how full the tower is.
+- **What grows with the tower is the searching.** `Dealer.deal()` triples from 30% to 75% full, and a whole-tray `has_any_legal()` scan — what the game-over check costs on the frame the game ends — goes 0.7 → 1.8 ms. Both are #368's target.
+- **The move that clears nothing costs 2–5× the one that clears a line**, and the whole difference is the game-over check that follows it: timed on its own, that check is 43 µs after the clearing move against 297 µs after the quiet one at 30% full, and 40 against 738 µs at 75%. A clear frees six cells, so the check finds its first legal spot sooner. `check_game_over()`'s own row is cheap for the same reason — it stops at the first piece that fits, which on any tower but the fullest is the first one it asks.
+- **`Config.signature()` is no longer in the picture.** It is 0.2–0.3 µs since #367 cached it, and `Game.to_dict()` ~10 µs with it. #367 measured 889 µs for the signature and 960 µs for a `to_dict()` that paid it, twice per placement.
+- **The save is the dearest single thing on the frame**, at ~0.7 ms for `SaveFile.write()` — JSON for 432 cells, a temporary file and a rename. A 75%-full drop frame that also refills the tray comes to about 1.7 ms of core CPU on this desktop, against a 16.7 ms budget; the phone is several times slower.
+
+**Stress fills.** `--fills=85,92` asks for towers fuller than play can reach, so the stacker leaves full lines in and says so in the output. They are kept here because this is where #368's figures came from, and they line up:
+
+| Case | 85% full | 92% full | #368 |
+| --- | ---: | ---: | --- |
+| `Dealer.deal()` | 2488 | 5998 | 2.5 ms at 85%, 6.3 ms at 92% |
+| `Rules.has_any_legal()`, per piece over all 81 | 756 | 796 | 661 µs at 85% |
+| `Rules.has_any_legal()`, whole tray of 3 | 1781 | 1696 | 2.7 ms for the 3-piece game-over check at 85% |
+| `Game.place()`, the move clears a line | 147 | 159 | — |
+
+No `clears nothing` row: on towers that full, every move the tray can make clears a line, and the section leaves the case out and says so.
 
 ### Desktop perf monitor (debug, windowed)
 
