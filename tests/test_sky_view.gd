@@ -58,9 +58,12 @@ func test_follows_settings() -> void:
 	settings.sky_follows_day = false
 	settings.sky_season = "summer"
 	settings.sky_time = "sunrise"
-	check_eq(SkyView.view_for(settings), ["summer", "sunrise"] as Array[String], "manual pick")
+	var pick := SkyView.view_for(settings)
+	check_eq([pick.season, pick.time], ["summer", "sunrise"], "manual pick")
 	settings.sky_follows_day = true
-	check_eq(SkyView.view_for(settings), SkyClock.now(), "clock")
+	var now := SkyClock.now()
+	var followed := SkyView.view_for(settings)
+	check_eq([followed.season, followed.time], [now.season, now.time], "clock")
 	settings.sky_follows_day = false
 	SkyView.follow(settings, true)
 	check_eq([SkyView.season, SkyView.time_of_day], ["summer", "sunrise"], "follow shows the pick")
@@ -107,7 +110,9 @@ func test_follow_clock_checks_every_interval() -> void:
 	check_eq([SkyView.season, SkyView.time_of_day], ["summer", "day"], "held")
 	SkyView.follow_clock(0.0)
 	check_eq(
-		[SkyView.season, SkyView.time_of_day], [clock[0], clock[1]], "checks once the hold clears"
+		[SkyView.season, SkyView.time_of_day],
+		[clock.season, clock.time],
+		"checks once the hold clears"
 	)
 	_reset()
 

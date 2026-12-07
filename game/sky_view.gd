@@ -254,10 +254,10 @@ static func show(next_season: String, next_time: String, instant := false) -> vo
 
 
 ## The view `settings` asks for: the clock's, or the player's own pick.
-static func view_for(settings) -> Array[String]:
+static func view_for(settings) -> SkyClock.View:
 	if settings.sky_follows_day:
 		return SkyClock.now()
-	return [settings.sky_season, settings.sky_time]
+	return SkyClock.View.new(settings.sky_season, settings.sky_time)
 
 
 ## Whether `settings` puts Santa in the sky: the date's call, or the
@@ -272,7 +272,7 @@ static func christmas_for(settings) -> bool:
 static func follow(settings, instant := false) -> void:
 	christmas = christmas_for(settings)
 	var view := view_for(settings)
-	show(view[0], view[1], instant)
+	show(view.season, view.time, instant)
 
 
 ## How far the current crossfade has got, 0 to 1 (1 when none is running),

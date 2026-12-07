@@ -229,7 +229,7 @@ func should_render(active: bool, delta: float) -> bool:
 	if _island != null:
 		_island.ambient_motion = active
 	var busy := is_animating() or is_crumbling() or (rig != null and rig.is_turning())
-	return _render.should_render(active, delta, TowerRender.view_of(rig), busy)
+	return _render.should_render(active, delta, rig, busy)
 
 
 func render_requested() -> bool:

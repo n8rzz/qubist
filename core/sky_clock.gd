@@ -105,16 +105,17 @@ static func is_southern(locale: String) -> bool:
 	return false
 
 
-## [season, time of day] for `datetime` (a Time.get_datetime_dict_from_system()
-## dictionary) in a country with this `locale`.
-static func view_at(datetime: Dictionary, locale: String) -> Array[String]:
+## The season and time of day for `datetime` (a
+## Time.get_datetime_dict_from_system() dictionary) in a country with this
+## `locale`.
+static func view_at(datetime: Dictionary, locale: String) -> View:
 	var season := season_for(int(datetime.get("month", 1)), is_southern(locale))
 	var minutes := int(datetime.get("hour", 12)) * 60 + int(datetime.get("minute", 0))
-	return [season, time_for(season, minutes)]
+	return View.new(season, time_for(season, minutes))
 
 
-## [season, time of day] right now, on this device.
-static func now() -> Array[String]:
+## The season and time of day right now, on this device.
+static func now() -> View:
 	return view_at(Time.get_datetime_dict_from_system(), OS.get_locale())
 
 
@@ -128,3 +129,13 @@ static func is_christmas(datetime: Dictionary) -> bool:
 ## Whether it's Christmas right now, on this device.
 static func christmas_now() -> bool:
 	return is_christmas(Time.get_datetime_dict_from_system())
+
+
+## One view of the sky: a season from SEASONS and a time of day from TIMES.
+class View:
+	var season: String
+	var time: String
+
+	func _init(for_season: String, for_time: String) -> void:
+		season = for_season
+		time = for_time

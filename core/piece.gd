@@ -76,19 +76,18 @@ static func _turn(c: Vector3i, axis: int) -> Vector3i:
 			return Vector3i(-c.y, c.x, c.z)
 
 
-## The smallest and largest x, y and h in `raw`, as [lo, hi]. `raw` must not
-## be empty.
-static func _bounds(raw: Array[Vector3i]) -> Array[Vector3i]:
+## The smallest and largest x, y and h in `raw`. `raw` must not be empty.
+static func _bounds(raw: Array[Vector3i]) -> Bounds:
 	var lo: Vector3i = raw[0]
 	var hi: Vector3i = raw[0]
 	for c in raw:
 		lo = Vector3i(mini(lo.x, c.x), mini(lo.y, c.y), mini(lo.z, c.z))
 		hi = Vector3i(maxi(hi.x, c.x), maxi(hi.y, c.y), maxi(hi.z, c.z))
-	return [lo, hi]
+	return Bounds.new(lo, hi)
 
 
 static func _normalized(raw: Array[Vector3i]) -> Array[Vector3i]:
-	var lo: Vector3i = _bounds(raw)[0]
+	var lo := _bounds(raw).lo
 	var out: Array[Vector3i] = []
 	for c in raw:
 		out.append(c - lo)
@@ -98,12 +97,21 @@ static func _normalized(raw: Array[Vector3i]) -> Array[Vector3i]:
 
 func _set_cells(raw: Array[Vector3i]) -> void:
 	assert(not raw.is_empty(), "Piece '%s' has no cells" % id)
-	var bounds: Array[Vector3i] = _bounds(raw)
-	var lo: Vector3i = bounds[0]
-	var hi: Vector3i = bounds[1]
+	var bounds := _bounds(raw)
 	# Keep the input order: it feeds Config.signature(), so sorting here would
 	# discard existing saves.
 	cells.clear()
 	for c in raw:
-		cells.append(c - lo)
-	size = hi - lo + Vector3i.ONE
+		cells.append(c - bounds.lo)
+	size = bounds.hi - bounds.lo + Vector3i.ONE
+
+
+## A bounding box over a set of cells: the smallest and the largest x, y
+## and h in it.
+class Bounds:
+	var lo: Vector3i
+	var hi: Vector3i
+
+	func _init(for_lo: Vector3i, for_hi: Vector3i) -> void:
+		lo = for_lo
+		hi = for_hi
