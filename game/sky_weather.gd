@@ -32,8 +32,8 @@ const NIGHT_DIM := 0.55
 
 ## Falling petals and leaves are the spring and fall canopy colours (#210),
 ## so the tree and what drops from it can't drift apart. Leaves add a gold.
-const PETALS: Array = SkyView.TREES["spring"][1]
-const LEAVES: Array = SkyView.TREES["fall"][1] + [Palette.EXTRA_LEAF_GOLD]
+const PETALS: Array = SkyView.TREES["spring"]["canopy"]
+const LEAVES: Array = SkyView.TREES["fall"]["canopy"] + [Palette.EXTRA_LEAF_GOLD]
 const FIREFLY := Palette.FIREFLY
 const FIREFLY_GLOW := Palette.FIREFLY_GLOW
 const SEED := Palette.SEED

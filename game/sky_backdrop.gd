@@ -343,7 +343,7 @@ func _update_slot(s: int, layer: SkyView.Layer, k: float) -> void:
 	_show(back.sun_disk, sun)
 	_show(back.sun_rays, sun and _slot_time[s] == "day")
 	if sun:
-		var at: Vector2 = SUNS[_slot_time[s]][0]
+		var at: Vector2 = SUNS[_slot_time[s]].at
 		var pulse := 0.5 - 0.5 * cos(TAU * seconds / 5.0)
 		var bob := SUN_BOB * cos(TAU * seconds / SUN_BOB_PERIOD)
 		var glow_center := Vector2(at.x * k, at.y)
@@ -474,13 +474,13 @@ func _paint_star(c: CanvasItem, i: int) -> void:
 
 ## The sun's glow at its smallest; the part pulses and fades it.
 func _paint_sun_glow(c: CanvasItem, s: int) -> void:
-	var sun: Array = SUNS[_slot_time[s]]
-	DrawUtil.glow(c, Vector2.ZERO, sun[1] * 2.2, Color(sun[2], 1.0))
+	var sun: Dictionary = SUNS[_slot_time[s]]
+	DrawUtil.glow(c, Vector2.ZERO, sun.radius * 2.2, Color(sun.glow, 1.0))
 
 
 ## The day sun's rays; the part turns them.
 func _paint_sun_rays(c: CanvasItem, s: int) -> void:
-	var deep := Color(SUNS[_slot_time[s]][3], 1.0)
+	var deep := Color(SUNS[_slot_time[s]].deep, 1.0)
 	for i in 12:
 		var dir := Vector2.UP.rotated(i * TAU / 12.0)
 		c.draw_line(dir * 40.0, dir * 52.0, deep, 4.0, true)
@@ -489,11 +489,11 @@ func _paint_sun_rays(c: CanvasItem, s: int) -> void:
 
 
 func _paint_sun_disk(c: CanvasItem, s: int) -> void:
-	var sun: Array = SUNS[_slot_time[s]]
-	var radius: float = sun[1]
-	c.draw_circle(Vector2.ZERO, radius, Color(sun[3], 1.0), true, -1.0, true)
+	var sun: Dictionary = SUNS[_slot_time[s]]
+	var radius: float = sun.radius
+	c.draw_circle(Vector2.ZERO, radius, Color(sun.deep, 1.0), true, -1.0, true)
 	c.draw_circle(
-		-Vector2(radius, radius) * 0.18, radius * 0.72, Color(sun[2], 0.85), true, -1.0, true
+		-Vector2(radius, radius) * 0.18, radius * 0.72, Color(sun.glow, 0.85), true, -1.0, true
 	)
 
 

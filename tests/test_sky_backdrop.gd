@@ -222,10 +222,11 @@ func test_glows_fade_as_before() -> void:
 	var pulse := 0.0
 	check(is_equal_approx(glow.modulate.a, 0.7 * (0.55 + 0.35 * pulse)), "sun glow strength")
 	check(glow.scale.is_equal_approx(Vector2.ONE * (1.0 + 0.08 * pulse)), "sun glow size")
-	var sun: Array = SkyBackdrop.SUNS["day"]
-	check(glow.position.is_equal_approx(sun[0]), "sun glow sits on the sun")
+	var sun: Dictionary = SkyBackdrop.SUNS["day"]
+	check_eq(sun.keys(), ["at", "radius", "glow", "deep"], "the sun names its fields")
+	check(glow.position.is_equal_approx(sun.at), "sun glow sits on the sun")
 	var disk: Node2D = backdrop._back[0].sun_disk
-	check(disk.position.is_equal_approx(sun[0] + Vector2(0, SkyBackdrop.SUN_BOB)), "sun bobs")
+	check(disk.position.is_equal_approx(sun.at + Vector2(0, SkyBackdrop.SUN_BOB)), "sun bobs")
 	_done(backdrop)
 
 

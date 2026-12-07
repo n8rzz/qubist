@@ -307,9 +307,9 @@ func draw_tree() -> void:
 		return base + Vector2(offset.x, -offset.y).rotated(turn)
 	for layer in SkyView.layers():
 		var a: float = layer.weight
-		var tree: Array = SkyView.TREES[layer.season]
-		var trunk: Color = tree[0]
-		var canopy: Array = tree[1]
+		var tree: Dictionary = SkyView.TREES[layer.season]
+		var trunk: Color = tree.trunk
+		var canopy: Array = tree.canopy
 		draw_colored_polygon(
 			DrawUtil.ellipse(base + Vector2(0, 2), Vector2(16, 5), ELLIPSE_SEGMENTS),
 			Color(TREE_SHADOW, TREE_SHADOW.a * a)
