@@ -47,13 +47,22 @@ func pick():
 	return last_pickable
 
 
-func deal(grid) -> Array:
+## Deals a tray, rerolling while none of its pieces fits. `memo` is a
+## FitMemo shared with the game-over check (#368): the grid cannot change
+## during a deal, so a piece rerolled into a second tray is not tested
+## again. Without one, every attempt asks `Rules` afresh.
+func deal(grid, memo = null) -> Array:
 	var tray: Array = []
 	for _attempt in range(max_rerolls + 1):
 		tray = []
 		for _i in range(tray_size):
 			tray.append(pick())
 		for piece in tray:
-			if Rules.has_any_legal(grid, piece):
+			var fits: bool = (
+				memo.has_any_legal(grid, piece)
+				if memo != null
+				else Rules.has_any_legal(grid, piece)
+			)
+			if fits:
 				return tray
 	return tray

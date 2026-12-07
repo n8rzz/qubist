@@ -9,7 +9,7 @@ extends SceneTree
 ##   --calls=N     calls per function case (default 2000)
 ##   --csv=PATH    also write the results as CSV to PATH
 ##   --only=a,b    run only these sections: sky, home_art, island, sky_view,
-##                 snap, main (default all)
+##                 snap, deal, main (default all)
 ##
 ## Every row is one case: how many times it ran, and the average, 95th
 ## percentile and worst time of one run in microseconds. Headless has no GPU,
@@ -28,16 +28,23 @@ const PerfWindow := preload("res://game/perf_window.gd")
 const Config := preload("res://core/config.gd")
 const Game := preload("res://core/game.gd")
 const Rules := preload("res://core/rules.gd")
+const Grid := preload("res://core/grid.gd")
+const Dealer := preload("res://core/dealer.gd")
+const FitMemo := preload("res://core/fit_memo.gd")
 const UI := preload("res://game/ui_style.gd")
 const SmokeSaves := preload("res://tests/support/smoke_saves.gd")
 
-const SECTIONS := ["sky", "home_art", "island", "sky_view", "snap", "main"]
+const SECTIONS := ["sky", "home_art", "island", "sky_view", "snap", "deal", "main"]
 ## The phone's design size, which the sky and weather are laid out for.
 const SCREEN := Vector2(390, 844)
 ## How far into a crossfade the fade cases hold the sky.
 const FADE_HOLD_MSEC := 1500
 ## Random moves played to get a mid-game tower for the snap search.
 const MID_GAME_MOVES := 25
+## How full the towers in the deal section are.
+const DEAL_FILLS := [0.3, 0.6, 0.85, 0.92]
+## Share of cells the deal section's tower skips, to leave an uneven surface.
+const DEAL_SKIP := 0.12
 
 ## [name, runs, avg, p95, max], times in microseconds.
 var results: Array = []
@@ -133,6 +140,8 @@ func _run() -> void:
 		_bench_sky_view()
 	if "snap" in only:
 		_bench_snap()
+	if "deal" in only:
+		_bench_deal()
 	if "main" in only:
 		await _bench_main()
 	_report()
@@ -244,6 +253,71 @@ func _bench_snap() -> void:
 			var run := _time_calls(calls, func(): Rules.legal_positions(grid, piece))
 			times.append_array(run)
 		_add_result("snap legal_positions %s (all pieces)" % entry[0], times)
+
+
+## A refill frame's core work (#368): the dealer's rerolls and the game-over
+## check over the tray it dealt, with and without the per-revision memo.
+## Both get dearer as the tower fills, which is exactly when they run most,
+## so this runs from a third full to nearly full.
+func _bench_deal() -> void:
+	var config := Config.new()
+	var calls := maxi(int(opts.get("calls", 2000)) / 100, 10)
+	for target in DEAL_FILLS:
+		var grid = _dense_grid(target)
+		var label := "%d%% full" % roundi(target * 100.0)
+		# One dealer per case, so both runs draw the same pieces in the same
+		# order. A fresh memo per call: in a game every refill follows a
+		# placement, so the memo is always empty when the deal starts.
+		var plain := Dealer.new(config.pieces, config.tray_size, config.max_rerolls, 1)
+		_add_result("deal %s (no memo)" % label, _time_calls(calls, func(): plain.deal(grid)))
+		var memoed := Dealer.new(config.pieces, config.tray_size, config.max_rerolls, 1)
+		_add_result(
+			"deal %s (memo)" % label, _time_calls(calls, func(): memoed.deal(grid, FitMemo.new()))
+		)
+		var a := Dealer.new(config.pieces, config.tray_size, config.max_rerolls, 1)
+		_add_result(
+			"refill %s (no memo)" % label, _time_calls(calls, func(): _refill_cost(grid, a, null))
+		)
+		var b := Dealer.new(config.pieces, config.tray_size, config.max_rerolls, 1)
+		_add_result(
+			"refill %s (memo)" % label,
+			_time_calls(calls, func(): _refill_cost(grid, b, FitMemo.new()))
+		)
+
+
+## A refill's core work: the deal, then the game-over check over the tray it
+## dealt, as Game._refill() runs them. With a memo the two share their
+## answers, which is the point of #368.
+func _refill_cost(grid, dealer, memo) -> void:
+	var tray: Array = dealer.deal(grid, memo)
+	for piece in tray:
+		var fits: bool = (
+			memo.has_any_legal(grid, piece) if memo != null else Rules.has_any_legal(grid, piece)
+		)
+		if fits:
+			return
+
+
+## A tower filled from the floor up to roughly `target` of its cells, with
+## some cells skipped so the surface is uneven as a played tower's is. Built
+## rather than played: a random player tops out near half full, well short of
+## the late game this section is about. Seeded, so runs compare.
+func _dense_grid(target: float):
+	var grid = Grid.new(6, 6, 12)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var want := int(float(grid.cell_count()) * target)
+	var placed := 0
+	for h in grid.height:
+		for y in grid.depth:
+			for x in grid.width:
+				if placed >= want:
+					return grid
+				if rng.randf() < DEAL_SKIP:
+					continue
+				grid.set_filled(Vector3i(x, y, h), true)
+				placed += 1
+	return grid
 
 
 ## The whole game screen's process time per frame, on Home and in an idle

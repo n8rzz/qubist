@@ -18,7 +18,7 @@ There are five tools, from quickest to most realistic:
 godot --headless --path . --script res://tools/benchmark.gd
 ```
 
-Options: `--frames=N` (frames per drawing case, default 120), `--calls=N` (calls per function case, default 2000), `--only=sky,home_art,island,sky_view,snap,main` and `--csv=PATH`. A full run takes about a minute.
+Options: `--frames=N` (frames per drawing case, default 120), `--calls=N` (calls per function case, default 2000), `--only=sky,home_art,island,sky_view,snap,deal,main` and `--csv=PATH`. A full run takes about a minute.
 
 Each row is one case. It shows how many times the case ran, and the average, 95th-percentile and worst time of one run in microseconds. Headless has no GPU, so this covers only the CPU side, and a desktop is several times faster than a phone. Only compare runs from the same machine, and close other heavy apps first. Look at the averages; a single worst time is often noise.
 
@@ -355,6 +355,97 @@ Starting a drag costs about a thirtieth of what it did, and what is left is the 
 - The steady-state win from #335/#336 has to survive: `frame_ms` pinned at 16.667 with `target_fps` 60.
 
 The Device table above has no row for this yet.
+
+### The refill frame: the fit memo and the hole-driven scan (#368, 2026-12-06)
+
+`Dealer.deal()` rerolls up to six trays and asks `Rules.has_any_legal()` about
+up to three pieces each time; `Game.check_game_over()` then asks about the
+whole tray again. Both get dearer as the tower fills, which is when they run
+most. Two changes, measured separately because the first did not do what the
+issue expected.
+
+**1. A fit memo per grid revision.** `core/fit_memo.gd` remembers whether a
+piece fits, keyed on `Grid.revision` and dropped whole when the tower moves
+on. `Game` owns one, `Dealer.deal()` takes it, `check_game_over()` goes
+through it, and `DragController._spots()` hands over what its idle-frame
+search already found (#355), so the game-over check does not repeat it.
+
+This did **not** make `deal()` much cheaper on its own: within one deal the
+dealer draws 18 pieces from a bag of 81, so the same piece rarely comes up
+twice. What it did remove is the repetition *between* the deal and the
+game-over check that follows it on the same tower, which is most of a refill
+frame.
+
+**2. A hole-driven scan.** `Rules._scan()` now has two ways round the grid and
+takes whichever has fewer candidates: `_scan_origins()`, every origin the
+piece's bounding box can take, or `_scan_holes()`, only the origins that land
+the piece's first cube in an empty cell. Every cube of a placed piece sits in
+a hole, so a legal origin always puts that one cube in one of them and no spot
+is missed; distinct holes give distinct origins, so none is tried twice.
+`Grid.empty_cells()` lists the holes floor-up and taking the same offset off
+each of them keeps that order, so the spots still come out floor-up without
+sorting — which `DragController` and `main.autoplay_one_move` both rely on.
+`Grid.filled_count()` became a running total and `Grid.empty_cells()` is
+cached per revision, so choosing between the two costs nothing.
+
+This is what made a *failed* search cheap, and on a full tower most pieces
+fail.
+
+**Per piece, old scan against new, interleaved in one process** (so the two
+share a machine and a run), 6×6×12 tower, 30 calls per piece per fill level:
+
+| Fill | `legal_positions` before | after | `has_any_legal` before | after |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 2855 µs | 2867 µs | 9.3 µs | 11.2 µs |
+| 26% | 1862 µs | 1844 µs | 25.0 µs | 26.5 µs |
+| 57% | 1262 µs | 871 µs | 79.8 µs | 60.3 µs |
+| 86% | 942 µs | 260 µs | 549 µs | 159 µs |
+| 92% | 882 µs | 137 µs | 828 µs | 130 µs |
+| 100% | 807 µs | 2.6 µs | 801 µs | 2.6 µs |
+
+**The refill frame**, from the benchmark's new `deal` section
+(`--only=deal --calls=20000`, 200 runs per case), on a 92%-full tower:
+
+| | `deal()` | refill (`deal()` + game-over check) |
+| --- | ---: | ---: |
+| before both changes | 3085 µs | 3984 µs |
+| memo only | 2656 µs | 2731 µs |
+| memo and hole scan | 693 µs | 697 µs |
+
+So the refill frame is about a fifth of what it was, and `deal()` about a
+quarter. The memo alone accounts for little of that; the scan is what moved
+it.
+
+**The cost.** `has_any_legal()` is about 2 µs slower on a near-empty tower
+(9.3 → 11.2 µs): the branch decision and one extra static call, on the path
+where the old scan already found a spot at its first origin. A deal makes at
+most 18 such calls, so under ~35 µs on an early-game frame, which is not a
+tense one.
+
+**Caveats.** The 85% and 92% towers are built, not played — filled from the
+floor up with 12% of cells skipped for an uneven surface — because a random
+player tops out near half full, well short of the late game this is about. The
+benchmark's `snap` rows moved between runs (empty 2896 → 2994 µs, mid-game
+2102 → 2417 µs), but that section's worst times carry 60–80 ms outliers and it
+cannot resolve a 1–2% difference; the interleaved comparison above says the
+drag search is unchanged at those fills, and by construction an empty tower
+always takes the old `_scan_origins()` path.
+
+**Correctness.** The new scan was checked against the old one over 5022
+piece/tower pairs — all 81 expanded pieces across 62 towers (empty, full, 24
+random densities, floor-only, top-only, one column, checkerboard, 24
+one-hole-at-a-time towers, and grids smaller than some pieces) — comparing the
+spots, their order, `has_any_legal()`, both branches against each other, and
+`first_only`. No mismatches. `tests/test_rules.gd` keeps the invariant as
+`test_both_scans_agree_for_every_piece`, and
+`test_legal_positions_run_from_the_floor_up_on_a_full_tower` covers the hole
+branch's order: the older order test leaves 431 holes and so only ever
+exercised `_scan_origins()`.
+
+This closes out the first bullet of #368. It also makes #377 (dropping the
+per-origin allocation in `can_place()`) not worth doing: on a full tower
+`can_place()` now runs about 35 times per search instead of about 400, so its
+20–36% per-call saving applies to a far smaller base than when it was measured.
 
 ### MP3 vs Ogg Vorbis music decode (#320, 2026-11-29)
 

@@ -12,6 +12,17 @@ var height: int
 var revision := 0
 
 var _cells := PackedByteArray()
+## How many cells hold a block, kept in step with `_cells` so the count does
+## not cost a pass over the grid: `Rules` asks for it on every search (#368).
+var _filled := 0
+## The empty cells, in the same floor-up order as `filled_cells()`, worked
+## out once per revision. `Rules` drives its search from these when the tower
+## is full enough for there to be fewer holes than candidate origins (#368).
+## Handed out by reference and never changed in place, like the spots
+## `DragController` prepares.
+var _empty: Array[Vector3i] = []
+## The revision `_empty` was worked out on, or -1 before the first time.
+var _empty_revision := -1
 
 
 func _init(w: int = 6, d: int = 6, h: int = 12) -> void:
@@ -46,14 +57,17 @@ func set_filled(c: Vector3i, filled: bool) -> void:
 	if _cells[i] == value:
 		return
 	_cells[i] = value
+	_filled += 1 if filled else -1
 	revision += 1
 
 
 func filled_count() -> int:
-	var n := 0
-	for v in _cells:
-		n += v
-	return n
+	return _filled
+
+
+## How many cells hold no block. Free, and `Rules` asks on every search.
+func empty_count() -> int:
+	return _cells.size() - _filled
 
 
 func filled_cells() -> Array[Vector3i]:
@@ -67,8 +81,32 @@ func filled_cells() -> Array[Vector3i]:
 	return out
 
 
+## The cells that hold no block, floor-up then y then x, the same order as
+## `filled_cells()`. Worked out once per revision and then handed back as it
+## is, so callers must not change it.
+##
+## `Rules` turns each hole into a candidate origin by subtracting one of the
+## piece's own offsets. Subtracting the same offset from every hole keeps
+## this order, which is why the search can still report its spots floor-up
+## without sorting them (#368).
+func empty_cells() -> Array[Vector3i]:
+	if _empty_revision == revision:
+		return _empty
+	_empty_revision = revision
+	var out: Array[Vector3i] = []
+	for h in range(height):
+		for y in range(depth):
+			for x in range(width):
+				var c := Vector3i(x, y, h)
+				if _cells[_index(c)] == 0:
+					out.append(c)
+	_empty = out
+	return _empty
+
+
 func clear_all() -> void:
 	_cells.fill(0)
+	_filled = 0
 	revision += 1
 
 
@@ -82,8 +120,11 @@ func load_array(values: Array) -> void:
 		values.size() == _cells.size(),
 		"Saved grid has %d cells, expected %d" % [values.size(), _cells.size()]
 	)
+	_filled = 0
 	for i in range(_cells.size()):
-		_cells[i] = 1 if int(values[i]) != 0 else 0
+		var value := 1 if int(values[i]) != 0 else 0
+		_cells[i] = value
+		_filled += value
 	revision += 1
 
 
