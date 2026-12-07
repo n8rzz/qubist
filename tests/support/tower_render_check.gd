@@ -9,6 +9,7 @@ extends RefCounted
 
 const CustomMonitors := preload("res://game/custom_monitors.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
+const TowerRender := preload("res://game/tower_render.gd")
 
 
 ## Checks `main`, a game screen in the tree, adding to `failures`.
@@ -86,7 +87,7 @@ static func _skips_idle_frames(main, failures: Array[String]) -> void:
 	var sub: SubViewport = main.tower_viewport
 	# Not added to the tree, so it registers nothing; it only reads the mode.
 	var monitors := CustomMonitors.new(main)
-	if not is_equal_approx(sub.scaling_3d_scale, main.TowerRender.RENDER_SCALE):
+	if not is_equal_approx(sub.scaling_3d_scale, TowerRender.RENDER_SCALE):
 		failures.append("the tower renders at scale %s" % sub.scaling_3d_scale)
 	FramePacer.reset()
 	# Starting the game showed the viewport, which owes two frames (#359);
