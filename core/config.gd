@@ -17,6 +17,7 @@ var streak_bonus := 50
 var pieces: Array = []
 
 var _by_id: Dictionary = {}
+var _signature := ""
 
 
 func _init(game_data: Dictionary = {}, pieces_data: Dictionary = {}) -> void:
@@ -40,6 +41,8 @@ static func load_json(path: String) -> Dictionary:
 
 
 func apply(game_data: Dictionary, pieces_data: Dictionary) -> void:
+	_signature = ""
+
 	var grid: Dictionary = game_data.get("grid", {})
 	grid_size = Vector3i(
 		int(grid.get("width", 6)), int(grid.get("depth", 6)), int(grid.get("height", 12))
@@ -101,11 +104,18 @@ static func _expand(entry: Dictionary) -> Array:
 ## size and every piece's id and cells. A save made under a different
 ## signature is not resumed (#18). Scoring numbers are left out, since a
 ## save still plays correctly when only they change.
+##
+## Hashing all 81 expanded pieces costs about 0.9 ms, and a save asks for the
+## signature on every placement (#367), so it is worked out once and kept.
+## Nothing mutates a config after it is built; `apply()` clears the field, so
+## a config filled from different data still gets a fresh one.
 func signature() -> String:
-	var parts: Array = [grid_size, tray_size]
-	for piece in pieces:
-		parts.append([piece.id, piece.cells])
-	return str(parts).sha256_text().substr(0, 16)
+	if _signature.is_empty():
+		var parts: Array = [grid_size, tray_size]
+		for piece in pieces:
+			parts.append([piece.id, piece.cells])
+		_signature = str(parts).sha256_text().substr(0, 16)
+	return _signature
 
 
 ## Returns the piece with this id, or null.
