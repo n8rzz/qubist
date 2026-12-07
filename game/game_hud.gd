@@ -11,6 +11,7 @@ extends RefCounted
 ## signals, the menus and the settings.
 
 const GameOverCard := preload("res://game/game_over_card.gd")
+const Palette := preload("res://game/palette.gd")
 const PerfCounters := preload("res://game/perf_counters.gd")
 const PiecePreview := preload("res://game/piece_preview.gd")
 const SkyBackdrop := preload("res://game/sky_backdrop.gd")
@@ -257,7 +258,7 @@ func _build_tray() -> Control:
 ## SkyView.paint_night() gives whichever a slot takes its night colours.
 static func tray_card(filled: bool) -> StyleBoxFlat:
 	if filled:
-		return UI.card(UI.TRAY_CARD, 20)
+		return UI.card(Palette.TRAY_CARD, 20)
 	return UI.box(Color(1, 1, 1, 0.25), 20, Vector2.ZERO, Color(1, 1, 1, 0.7), 2)
 
 
@@ -310,7 +311,7 @@ func _build_controls() -> Control:
 	slider.step = 1
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.custom_minimum_size.y = 40
-	UI.style_slider(slider, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
+	UI.style_slider(slider, UI.SKY_ACCENT, Palette.SLIDER_RAIL, 26)
 	slider.value_changed.connect(
 		func(v: float):
 			host._set_slice_depth(int(v))

@@ -12,10 +12,7 @@ const UI := preload("res://game/ui_style.gd")
 const PerfCounters := preload("res://game/perf_counters.gd")
 
 const SCORE_POP_COLOR := Color.WHITE
-const SCORE_POP_OUTLINE := Palette.SCORE_POP_OUTLINE
 const BANNER_FILL := Palette.GOLD
-const BANNER_LEDGE := Palette.BANNER_LEDGE
-const BANNER_TEXT := Palette.BANNER_TEXT
 const SCORE_POP_RISE := 56.0
 const SCORE_POP_SECONDS := 0.9
 const BANNER_SECONDS := 1.2
@@ -121,7 +118,7 @@ func show_gain(result: Dictionary) -> void:
 		HORIZONTAL_ALIGNMENT_CENTER
 	)
 	pop.add_theme_font_override("font", UI.title_font(700))
-	pop.add_theme_color_override("font_outline_color", SCORE_POP_OUTLINE)
+	pop.add_theme_color_override("font_outline_color", Palette.SCORE_POP_OUTLINE)
 	pop.add_theme_constant_override("outline_size", 5)
 	host.add_child(pop)
 	pop.reset_size()
@@ -142,10 +139,10 @@ func show_gain(result: Dictionary) -> void:
 		return
 	var motion := banner_motion(banner_level(result), _banner_index)
 	_banner_index += 1
-	var banner := UI.label(text, 24, BANNER_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var banner := UI.label(text, 24, Palette.BANNER_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	banner.add_theme_font_override("font", UI.title_font(700))
 	var style := UI.box(BANNER_FILL, 16, Vector2(20, 8))
-	style.shadow_color = BANNER_LEDGE
+	style.shadow_color = Palette.BANNER_LEDGE
 	style.shadow_size = 1
 	style.shadow_offset = Vector2(0, 4)
 	banner.add_theme_stylebox_override("normal", style)

@@ -60,7 +60,7 @@ func setup(size: Vector3i, p_rig: CameraRig) -> void:
 	rig = p_rig
 	_crumbling = _add_layer(
 		BlockArt.multimesh(true),
-		BlockArt.block_material(CrumblingShader, BlockArt.BLOCK_COLOR, BlockArt.EDGE_COLOR)
+		BlockArt.block_material(CrumblingShader, Palette.BLOCK_COLOR, BlockArt.EDGE_COLOR)
 	)
 	_rubble = _add_layer(BlockArt.multimesh(true, 1.0), BlockArt.chip_material())
 	var dust := BlockArt.dust_material()

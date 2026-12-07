@@ -25,7 +25,6 @@ const CRACK_SECONDS := 0.08
 const CRACK_SWELL := 0.09
 ## Puffs of dust each broken cube leaves behind.
 const DUST_PER_CUBE := 2
-const DUST_COLOR := Palette.DUST_COLOR
 
 var grid_size := Vector3i(6, 6, 12)
 ## The view's camera rig: dust puffs turn to face it and shakes move it.
@@ -89,7 +88,9 @@ func _draw_puffs(
 			+ Vector3.UP * puff.rise * life
 		)
 		mm.set_instance_transform(n, Transform3D(facing.scaled(Vector3.ONE * size), origin))
-		mm.set_instance_color(n, Color(DUST_COLOR, alpha * (1.0 - life) * minf(life * 8.0, 1.0)))
+		mm.set_instance_color(
+			n, Color(Palette.DUST_COLOR, alpha * (1.0 - life) * minf(life * 8.0, 1.0))
+		)
 
 
 func _camera_shake(amount: float, t: float) -> void:

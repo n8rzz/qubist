@@ -26,13 +26,9 @@ const MIXED_CACHE_SIZE := 64
 ## Sky gradients, top to bottom; see Palette.SKY_GRADIENTS for a stop's
 ## fields.
 const GRADIENTS := Palette.SKY_GRADIENTS
-## Cloud colour, and how opaque clouds are compared with the day's.
-const CLOUD_COLORS := Palette.CLOUD_COLORS
+## How opaque clouds are compared with the day's.
 const CLOUD_OPACITY := {"sunrise": 0.94, "day": 1.0, "sunset": 0.88, "night": 0.65}
-const TINTS := Palette.TINTS
 
-const ISLAND_COLORS := Palette.ISLAND_COLORS
-const TREES := Palette.TREES
 ## The tree's shape (#207), shared by Home's 2D tree (island_art.gd, which
 ## flips y) and the game's 3D one (floating_island.gd). In points from the
 ## foot of the trunk, x to the right and y up.
@@ -50,12 +46,7 @@ const TREE_BRANCHES := [
 const TREE_SNOW_LUMPS := [[-12, 38, 4.0], [10, 42, 4.5], [-8, 42, 3.0], [7, 44, 3.0], [0, 36, 3.5]]
 ## Fall's leaves on the ground are this canopy colour (the deepest red).
 const TREE_FALLEN_LEAF := 2
-## Snow on the cubes' tops in winter.
-const SNOW_TOP := Palette.SNOW_TOP
-const SNOW_TOP_INSET := Palette.SNOW_TOP_INSET
 
-const NIGHT_INK := Palette.NIGHT_INK
-const NIGHT_MUTED := Palette.NIGHT_MUTED
 ## Controls whose text sits on the sky (#204), tagged by ink(), muted() or
 ## on_sky(). The sky backdrop recolours them all through recolor_sky().
 const TEXT_GROUP := &"sky_text"
@@ -70,29 +61,19 @@ const LIGHT_TEXT := {"sunrise": 0.0, "day": 0.0, "sunset": 1.0, "night": 1.0}
 ## day colour they use is swapped for its night colour below: fills are a
 ## box's background, border and ledge; inks are its text and icons. A colour
 ## not listed stays as it is, so white text on the teal key stays white.
-const NIGHT_CARD := Palette.NIGHT_CARD
-const NIGHT_CARD_HOVER := Palette.NIGHT_CARD_HOVER
-const NIGHT_CARD_PRESSED := Palette.NIGHT_CARD_PRESSED
-const NIGHT_LEDGE := Palette.NIGHT_LEDGE
-const NIGHT_TRAY_CARD := Palette.NIGHT_TRAY_CARD
-const NIGHT_SEGMENT_TRACK := Palette.NIGHT_SEGMENT_TRACK
-const NIGHT_SLIDER_RAIL := Palette.NIGHT_SLIDER_RAIL
-const NIGHT_ACCENT := Palette.NIGHT_ACCENT
-const NIGHT_ACCENT_LEDGE := Palette.NIGHT_ACCENT_LEDGE
-const NIGHT_ACCENT_INK := Palette.NIGHT_ACCENT_INK
 ## [day, night] fills.
 const NIGHT_FILLS := [
-	[UI.WHITE, NIGHT_CARD],
-	[UI.CARD_HOVER, NIGHT_CARD_HOVER],
-	[UI.CARD_PRESSED, NIGHT_CARD_PRESSED],
+	[UI.WHITE, Palette.NIGHT_CARD],
+	[Palette.CARD_HOVER, Palette.NIGHT_CARD_HOVER],
+	[Palette.CARD_PRESSED, Palette.NIGHT_CARD_PRESSED],
 	# Home's raised white buttons, pressed (white darkened by 8%).
-	[Color(0.92, 0.92, 0.92), NIGHT_CARD_PRESSED],
-	[UI.CARD_SHADOW, NIGHT_LEDGE],
-	[UI.TRAY_CARD, NIGHT_TRAY_CARD],
-	[UI.SEGMENT_TRACK, NIGHT_SEGMENT_TRACK],
-	[UI.SLIDER_RAIL, NIGHT_SLIDER_RAIL],
-	[UI.SKY_ACCENT, NIGHT_ACCENT],
-	[UI.ACCENT_LEDGE, NIGHT_ACCENT_LEDGE],
+	[Color(0.92, 0.92, 0.92), Palette.NIGHT_CARD_PRESSED],
+	[Palette.CARD_SHADOW, Palette.NIGHT_LEDGE],
+	[Palette.TRAY_CARD, Palette.NIGHT_TRAY_CARD],
+	[Palette.SEGMENT_TRACK, Palette.NIGHT_SEGMENT_TRACK],
+	[Palette.SLIDER_RAIL, Palette.NIGHT_SLIDER_RAIL],
+	[UI.SKY_ACCENT, Palette.NIGHT_ACCENT],
+	[Palette.ACCENT_LEDGE, Palette.NIGHT_ACCENT_LEDGE],
 	# An empty tray slot's faint fill and outline, an axis under the finger,
 	# and Home's best-score pill.
 	[Color(1, 1, 1, 0.25), Color(1, 1, 1, 0.08)],
@@ -102,9 +83,9 @@ const NIGHT_FILLS := [
 ]
 ## [day, night] inks.
 const NIGHT_INKS := [
-	[UI.SKY_INK, NIGHT_INK],
-	[UI.SKY_MUTED, NIGHT_MUTED],
-	[UI.SKY_ACCENT, NIGHT_ACCENT_INK],
+	[UI.SKY_INK, Palette.NIGHT_INK],
+	[UI.SKY_MUTED, Palette.NIGHT_MUTED],
+	[UI.SKY_ACCENT, Palette.NIGHT_ACCENT_INK],
 ]
 ## Controls tagged by by_night(). The sky backdrop recolours them, and all
 ## inside them, through recolor_sky().
@@ -365,8 +346,8 @@ static func _refresh() -> void:
 		night += (1.0 if layer.time == "night" else 0.0) * w
 		light_text += LIGHT_TEXT[layer.time] * w
 		snow += (1.0 if layer.season == "winter" else 0.0) * w
-		tint_sum += TINTS[layer.time] * w
-		cloud += CLOUD_COLORS[layer.time] * w
+		tint_sum += Palette.TINTS[layer.time] * w
+		cloud += Palette.CLOUD_COLORS[layer.time] * w
 		opacity += CLOUD_OPACITY[layer.time] * w
 	_night_amount = night
 	_light_text_amount = light_text
@@ -402,12 +383,12 @@ static func snow_amount() -> float:
 
 ## A cube's top `color`, blended towards snow as far as it's winter (#206).
 static func snowy_top(color: Color) -> Color:
-	return color.lerp(SNOW_TOP, snow_amount())
+	return color.lerp(Palette.SNOW_TOP, snow_amount())
 
 
 ## A cube top's inset `color`, blended towards snow as far as it's winter.
 static func snowy_top_inset(color: Color) -> Color:
-	return color.lerp(SNOW_TOP_INSET, snow_amount())
+	return color.lerp(Palette.SNOW_TOP_INSET, snow_amount())
 
 
 ## Colour for text on the sky: `day` by day and at sunrise, `night` at
@@ -428,17 +409,17 @@ static func color_text(control: Control, day: Color, night: Color) -> void:
 		control.add_theme_color_override("font_color", color)
 
 
-## Tags `control` as sky text in SKY_INK by day and NIGHT_INK at sunset
-## and night.
+## Tags `control` as sky text in SKY_INK by day and Palette.NIGHT_INK at
+## sunset and night.
 ## Returns it, so it can wrap UI.label().
 static func ink(control: Control) -> Control:
-	return on_sky(control, UI.SKY_INK, NIGHT_INK)
+	return on_sky(control, UI.SKY_INK, Palette.NIGHT_INK)
 
 
-## Tags `control` as sky text in SKY_MUTED by day and NIGHT_MUTED at
-## sunset and night.
+## Tags `control` as sky text in SKY_MUTED by day and Palette.NIGHT_MUTED
+## at sunset and night.
 static func muted(control: Control) -> Control:
-	return on_sky(control, UI.SKY_MUTED, NIGHT_MUTED)
+	return on_sky(control, UI.SKY_MUTED, Palette.NIGHT_MUTED)
 
 
 ## Tags `control` as sky text in `day` by day and `night` at sunset and
@@ -575,7 +556,7 @@ static func _remember(cache: Dictionary, key: Variant, value: Variant) -> void:
 
 ## `color` as `for_season` paints it.
 static func season_color(for_season: String, color: Color) -> Color:
-	var swaps: Dictionary = ISLAND_COLORS.get(for_season, {})
+	var swaps: Dictionary = Palette.ISLAND_COLORS.get(for_season, {})
 	var key := "#" + color.to_html(false).to_upper()
 	if swaps.has(key):
 		return Color(swaps[key], color.a)

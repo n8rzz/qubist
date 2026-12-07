@@ -5,9 +5,9 @@ extends "res://tests/q_test.gd"
 
 const Config := preload("res://core/config.gd")
 const GameHud := preload("res://game/game_hud.gd")
+const Palette := preload("res://game/palette.gd")
 const SkyBackdrop := preload("res://game/sky_backdrop.gd")
 const Swiper := preload("res://game/swiper.gd")
-const UI := preload("res://game/ui_style.gd")
 const ViewMath := preload("res://game/view_math.gd")
 
 ## Every node reference build() fills in. The screen declares them and the
@@ -193,7 +193,7 @@ func test_the_tower_area_asks_the_screen_for_the_grid_ticks_setting() -> void:
 
 func test_a_filled_tray_card_is_raised_and_an_empty_one_is_an_outline() -> void:
 	var filled := GameHud.tray_card(true)
-	check_eq(filled.bg_color, UI.TRAY_CARD)
+	check_eq(filled.bg_color, Palette.TRAY_CARD)
 	check(filled.shadow_size > 0, "the filled card is raised")
 	var empty := GameHud.tray_card(false)
 	check_eq(empty.bg_color, Color(1, 1, 1, 0.25))

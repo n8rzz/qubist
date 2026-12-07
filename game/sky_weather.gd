@@ -32,16 +32,12 @@ const NIGHT_DIM := 0.55
 
 ## Falling petals and leaves are the spring and fall canopy colours (#210),
 ## so the tree and what drops from it can't drift apart. Leaves add a gold.
-const PETALS: Array = SkyView.TREES["spring"]["canopy"]
-const LEAVES: Array = SkyView.TREES["fall"]["canopy"] + [Palette.EXTRA_LEAF_GOLD]
-const FIREFLY := Palette.FIREFLY
-const FIREFLY_GLOW := Palette.FIREFLY_GLOW
-const SEED := Palette.SEED
+const PETALS: Array = Palette.TREES["spring"]["canopy"]
+const LEAVES: Array = Palette.TREES["fall"]["canopy"] + [Palette.EXTRA_LEAF_GOLD]
 ## Butterflies as [home, colour, seconds per loop].
 const BUTTERFLIES := [
 	[Vector2(60, 380), Color("#F5A3C7"), 9.0], [Vector2(250, 300), Color("#FFC94D"), 12.0]
 ]
-const BUTTERFLY_BODY := Palette.BUTTERFLY_BODY
 
 ## Kinds of falling things: count, size, sideways drift range, turn range in
 ## degrees, seconds to fall. Each kind draws its own way.
@@ -209,7 +205,7 @@ func _draw_falling(kind: String, night: bool, k: Vector2, seconds: float, alpha:
 				draw_circle(pos, diameter * 0.5, Color(1, 1, 1, opacity * fade), true, -1.0, true)
 			"seed":
 				draw_circle(pos, 3.5, Color(1, 1, 1, 0.25 * fade), true, -1.0, true)
-				draw_circle(pos, 2.0, Color(SEED, SEED.a * fade), true, -1.0, true)
+				draw_circle(pos, 2.0, Color(Palette.SEED, Palette.SEED.a * fade), true, -1.0, true)
 	_falling += drawn
 	PerfCounters.add_this_frame(PerfCounters.SKY_FALLING, drawn)
 
@@ -235,8 +231,8 @@ func _draw_fireflies(k: Vector2, seconds: float, alpha: float) -> void:
 		var at: Vector2 = spec[2] + Vector2(14, -12) * reach
 		var blink := 0.575 - 0.425 * cos(TAU * p * 2.0)
 		var pos := Vector2(at.x * k.x, at.y * k.y)
-		draw_circle(pos, 6.0, Color(FIREFLY_GLOW, 0.3 * blink * alpha), true, -1.0, true)
-		draw_circle(pos, 2.5, Color(FIREFLY, blink * alpha), true, -1.0, true)
+		draw_circle(pos, 6.0, Color(Palette.FIREFLY_GLOW, 0.3 * blink * alpha), true, -1.0, true)
+		draw_circle(pos, 2.5, Color(Palette.FIREFLY, blink * alpha), true, -1.0, true)
 
 
 func _draw_butterflies(k: Vector2, seconds: float, alpha: float) -> void:
@@ -258,4 +254,6 @@ func _draw_butterflies(k: Vector2, seconds: float, alpha: float) -> void:
 				0.0, Vector2(wing, 1.0), 0.0, pos + Vector2(4.5 * side * wing, -1)
 			)
 			DrawUtil.fill(self, _wing, xform, color)
-		draw_rect(Rect2(pos - Vector2(0.8, 5), Vector2(1.6, 10)), Color(BUTTERFLY_BODY, alpha))
+		draw_rect(
+			Rect2(pos - Vector2(0.8, 5), Vector2(1.6, 10)), Color(Palette.BUTTERFLY_BODY, alpha)
+		)

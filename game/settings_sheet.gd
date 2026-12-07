@@ -38,10 +38,7 @@ const IconButton := preload("res://game/icon_button.gd")
 const SkyClock := preload("res://core/sky_clock.gd")
 
 ## Colours from the Qubist Settings design.
-const SHEET_BG := Palette.SHEET_BG
-const TILE := Palette.TILE
 const DIVIDER := Palette.CARD_PRESSED
-const CHEVRON := Palette.CHEVRON
 const ROW_PRESSED := Palette.CARD_HOVER
 const DIM := Color(Palette.DIM_INK, 0.45)
 
@@ -121,7 +118,7 @@ func _init() -> void:
 	_sheet = sheet
 	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var style := UI.box(SHEET_BG, SHEET_RADIUS, Vector2(UI.SIDE_MARGIN, 0))
+	var style := UI.box(Palette.SHEET_BG, SHEET_RADIUS, Vector2(UI.SIDE_MARGIN, 0))
 	style.corner_radius_bottom_left = 0
 	style.corner_radius_bottom_right = 0
 	style.content_margin_top = 10
@@ -140,7 +137,7 @@ func _init() -> void:
 	handle.custom_minimum_size = Vector2(40, 5)
 	handle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	handle.add_theme_stylebox_override("panel", UI.box(UI.SWITCH_OFF, 3))
+	handle.add_theme_stylebox_override("panel", UI.box(Palette.SWITCH_OFF, 3))
 	column.add_child(handle)
 
 	var header := HBoxContainer.new()
@@ -376,7 +373,7 @@ func _card(column: VBoxContainer, caption: String) -> VBoxContainer:
 ## A row that opens something: icon, name and a chevron.
 func _link_row(rows: VBoxContainer, text: String, icon: String) -> Button:
 	var row := _row(rows, text, icon)
-	var chevron := Icon.new("chevron", CHEVRON)
+	var chevron := Icon.new("chevron", Palette.CHEVRON)
 	chevron.custom_minimum_size = Vector2(20, 20)
 	row.get_child(0).add_child(chevron)
 	return row
@@ -408,7 +405,7 @@ func _volume_row(rows: VBoxContainer, key: String, switch_row: Button, label: St
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.tooltip_text = label
 	slider.set_meta("switch_row", switch_row)
-	UI.style_slider(slider, Switch.ON, UI.SWITCH_OFF, 24, 6)
+	UI.style_slider(slider, Switch.ON, Palette.SWITCH_OFF, 24, 6)
 	slider.value_changed.connect(func(value): volume_changed.emit(key, value))
 	margin.add_child(slider)
 	_sliders[key] = slider
@@ -444,7 +441,7 @@ func _now_playing_row(rows: VBoxContainer) -> void:
 	next_track_button.custom_minimum_size = Vector2(44, 44)
 	next_track_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for state in ["normal", "hover", "disabled"]:
-		next_track_button.add_theme_stylebox_override(state, UI.box(TILE, 22))
+		next_track_button.add_theme_stylebox_override(state, UI.box(Palette.TILE, 22))
 	next_track_button.add_theme_stylebox_override("pressed", UI.box(DIVIDER, 22))
 	next_track_button.pressed.connect(func(): next_track_pressed.emit())
 	line.add_child(next_track_button)
@@ -545,7 +542,7 @@ func _row(rows: VBoxContainer, text: String, icon: String) -> Button:
 	tile.custom_minimum_size = Vector2(TILE_SIDE, TILE_SIDE)
 	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_theme_stylebox_override("panel", UI.box(TILE, 10))
+	tile.add_theme_stylebox_override("panel", UI.box(Palette.TILE, 10))
 	tile.add_child(Icon.new(icon, UI.SKY_ACCENT))
 	line.add_child(tile)
 
@@ -617,7 +614,7 @@ class Switch:
 	func _draw() -> void:
 		var on := row.button_pressed
 		var track := StyleBoxFlat.new()
-		track.bg_color = ON if on else UI.SWITCH_OFF
+		track.bg_color = ON if on else Palette.SWITCH_OFF
 		track.set_corner_radius_all(16)
 		track.anti_aliasing = true
 		draw_style_box(track, Rect2(Vector2.ZERO, size))

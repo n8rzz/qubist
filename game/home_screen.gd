@@ -22,7 +22,6 @@ const GameOverCard := preload("res://game/game_over_card.gd")
 
 const Palette := preload("res://game/palette.gd")
 const ACCENT_SHADOW := Palette.ACCENT_LEDGE
-const CARD_SHADOW := Palette.CARD_SHADOW
 const GAP := 16
 
 ## The stack shown on the island when there's no game to continue and
@@ -112,7 +111,7 @@ func _init() -> void:
 	new_game_button.pressed.connect(func(): new_game_pressed.emit())
 	buttons.add_child(new_game_button)
 
-	continue_button = UI.raised_button(Color.WHITE, CARD_SHADOW, 20, 54, 3)
+	continue_button = UI.raised_button(Color.WHITE, Palette.CARD_SHADOW, 20, 54, 3)
 	continue_button.tooltip_text = "Continue your last game"
 	var parts := HBoxContainer.new()
 	parts.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -138,7 +137,7 @@ func _init() -> void:
 	how_to_play_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	how_to_play_button.add_theme_font_size_override("font_size", 15)
 	how_to_play_button.add_theme_font_override("font", UI.body_font(600))
-	SkyView.on_sky(how_to_play_button, UI.SKY_ACCENT, SkyView.NIGHT_INK)
+	SkyView.on_sky(how_to_play_button, UI.SKY_ACCENT, Palette.NIGHT_INK)
 	how_to_play_button.pressed.connect(func(): how_to_play_pressed.emit())
 	buttons.add_child(how_to_play_button)
 	column.add_child(buttons)

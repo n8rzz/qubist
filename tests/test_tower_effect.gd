@@ -8,6 +8,7 @@ const ViewMath := preload("res://game/view_math.gd")
 const BlockArt := preload("res://game/block_art.gd")
 const TowerEffect := preload("res://game/tower_effect.gd")
 const CameraRig := preload("res://game/camera_rig.gd")
+const Palette := preload("res://game/palette.gd")
 
 const SEED := 234
 const ROLLS := 200
@@ -54,7 +55,7 @@ func test_stone_scales_the_block_colour_and_stays_opaque() -> void:
 	for i in ROLLS:
 		var shade := expected.randf_range(0.8, 1.06)
 		var color := BlockArt.stone(rng, 0.8, 1.06)
-		var block := BlockArt.BLOCK_COLOR
+		var block := Palette.BLOCK_COLOR
 		check(
 			color.is_equal_approx(Color(block.r * shade, block.g * shade, block.b * shade, 1.0)),
 			"roll %d" % i
