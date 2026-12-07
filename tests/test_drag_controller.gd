@@ -337,6 +337,39 @@ func test_clear_leaves_the_prepared_spots_alone() -> void:
 	drag.clear()
 
 
+## The search prepare() runs already knows whether a piece fits, so it hands
+## that to the game's memo and the game-over check doesn't ask again (#368).
+func test_prepare_feeds_the_fit_memo() -> void:
+	var host := _host()
+	var drag := DragController.new(host)
+	var memo = host.game.fit_memo
+	# start() deals and then checks for game over, so the memo already holds
+	# that deal's answers: the two share it.
+	check(memo.size() > 0, "the deal's answers were not kept")
+
+	# Move the tower on, which voids them, and let prepare() fill it again.
+	host.game.grid.set_filled(Vector3i(0, 0, 0), true)
+	while drag.prepare():
+		pass
+	check_eq(memo.size(), host.game.tray.size(), "one answer per tray piece")
+
+	# Every answer the memo took from the search agrees with Rules.
+	for piece in host.game.tray:
+		check_eq(
+			memo.has_any_legal(host.game.grid, piece),
+			Rules.has_any_legal(host.game.grid, piece),
+			"%s: the noted answer disagrees with Rules" % piece.id
+		)
+
+	# And the game-over check now costs no search at all.
+	PerfCounters.enabled = true
+	PerfCounters.take_counts()
+	check(not host.game.check_game_over(), "the game ended with pieces that fit")
+	var counts := PerfCounters.take_counts()
+	PerfCounters.reset()
+	check_eq(int(counts.get(PerfCounters.SNAP_SEARCHES, 0)), 0, "the check ran a search")
+
+
 ## A game that is over is never dragged, so there is nothing to prepare.
 func test_prepare_stops_on_a_finished_game() -> void:
 	var host := _host()

@@ -231,6 +231,9 @@ class Spots:
 ## changed afterwards, so a prepared pair can be handed straight to a drag.
 func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Spots:
 	var legal := _legal_positions(piece, count)
+	# The search already knows whether the piece fits anywhere, so hand that
+	# to the memo and the game-over check won't ask again (#368).
+	host.game.fit_memo.note(host.game.grid, piece, not legal.is_empty())
 	var centers := PackedVector3Array()
 	centers.resize(legal.size())
 	for i in range(legal.size()):

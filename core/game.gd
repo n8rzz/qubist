@@ -14,6 +14,7 @@ const Grid := preload("res://core/grid.gd")
 const Rules := preload("res://core/rules.gd")
 const Scoring := preload("res://core/scoring.gd")
 const Dealer := preload("res://core/dealer.gd")
+const FitMemo := preload("res://core/fit_memo.gd")
 
 const SAVE_VERSION := 2
 
@@ -21,6 +22,10 @@ var config
 var grid
 var scoring
 var dealer
+## Which pieces fit the tower as it stands (#368). Shared by the dealer's
+## rerolls and the game-over check, and emptied by `Grid.revision`, so one
+## piece is tested at most once per tower.
+var fit_memo
 
 ## Pieces waiting to be placed; a placed slot holds null until the refill.
 var tray: Array = []
@@ -45,6 +50,7 @@ func _init(p_config = null, seed_value: int = -1) -> void:
 	grid = Grid.new(config.grid_size.x, config.grid_size.y, config.grid_size.z)
 	scoring = Scoring.new(config)
 	dealer = Dealer.new(config.pieces, config.tray_size, config.max_rerolls, seed_value)
+	fit_memo = FitMemo.new()
 
 
 func start() -> void:
@@ -158,7 +164,7 @@ func check_game_over() -> bool:
 	if is_over:
 		return true
 	for piece in tray:
-		if piece != null and Rules.has_any_legal(grid, piece):
+		if piece != null and fit_memo.has_any_legal(grid, piece):
 			return false
 	is_over = true
 	game_over.emit(score)
@@ -249,7 +255,7 @@ func from_dict(data: Dictionary) -> bool:
 
 
 func _refill() -> void:
-	tray = dealer.deal(grid)
+	tray = dealer.deal(grid, fit_memo)
 	tray_refilled.emit(tray)
 	check_game_over()
 

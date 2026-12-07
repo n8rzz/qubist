@@ -398,6 +398,117 @@ Starting a drag costs about a thirtieth of what it did, and what is left is the 
 
 The Device table above has no row for this yet.
 
+### The refill frame: the fit memo and the hole-driven scan (#368, 2026-12-06)
+
+`Dealer.deal()` rerolls up to six trays and asks `Rules.has_any_legal()` about
+up to three pieces each time; `Game.check_game_over()` then asks about the
+whole tray again. Both get dearer as the tower fills, which is when they run
+most. Two changes, kept apart here because the first did not do what the issue
+expected of it.
+
+**1. A fit memo per grid revision.** `core/fit_memo.gd` remembers whether a
+piece fits, keyed on `Grid.revision` and dropped whole when the tower moves
+on. `Game` owns one, `Dealer.deal()` takes it, `check_game_over()` goes
+through it, and `DragController._spots()` hands over what its idle-frame
+search already found (#355).
+
+On its own this barely touched `deal()`. The issue's premise was that rerolls
+re-test the same pieces, but one deal draws 18 pieces from a bag of 81, so the
+same piece rarely comes up twice. What the memo removed is the repetition
+*between* the deal and the game-over check that follows it on the same tower.
+
+**2. A hole-driven scan.** `Rules._scan()` now has two ways round the grid and
+takes whichever has fewer candidates: `_scan_origins()`, every origin the
+piece's bounding box can take, or `_scan_holes()`, only the origins that land
+the piece's first cube in an empty cell. Every cube of a placed piece sits in
+a hole, so a legal origin always puts that one cube in one of them and no spot
+is missed; two holes never give the same origin, so none is tried twice.
+`Grid.empty_cells()` lists the holes floor-up and taking the same offset off
+each of them keeps that order, so the origins still come out floor-up without
+sorting, which `DragController` and `main.autoplay_one_move` both rely on.
+
+This is what made a *failed* search cheap, and on a full tower most pieces
+fail.
+
+**Per piece, `main`'s scan against the new one**, interleaved in one process so
+the two share a machine and a run (6x6x12 tower, 30 calls per piece per level):
+
+| Fill | `legal_positions` on `main` | new | `has_any_legal` on `main` | new |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 3099 us | 3082 us | 10.9 us | 11.9 us |
+| 26% | 2128 us | 2084 us | 29.2 us | 30.7 us |
+| 57% | 1486 us | 1027 us | 94.7 us | 70.2 us |
+| 86% | 1020 us | 303 us | 610 us | 175 us |
+| 92% | 952 us | 148 us | 906 us | 141 us |
+| 100% | 885 us | 3.0 us | 897 us | 2.6 us |
+
+**The placement frame**, from the `place` section (#369) run on `main` and on
+this change (`--only=place --fills=85,92 --calls=4000`, and the default fills
+for the lower rows), same machine:
+
+| Case | `main` | this change |
+| --- | ---: | ---: |
+| 60% `Rules.has_any_legal` (all pieces) | 542 us | 250 us |
+| 60% `Rules.has_any_legal` (tray of 3) | 1811 us | 821 us |
+| 60% `Dealer.deal` | 614 us | 292 us |
+| 60% `Game.place` (nothing clears) | 736 us | 512 us |
+| 75% `Rules.has_any_legal` (all pieces) | 641 us | 245 us |
+| 75% `Dealer.deal` | 782 us | 381 us |
+| 75% `Game.place` (nothing clears) | 922 us | 427 us |
+| 85% `Rules.has_any_legal` (tray of 3) | 2068 us | 627 us |
+| 85% `Dealer.deal` | 2377 us | 726 us |
+| 92% `Rules.has_any_legal` (all pieces) | 819 us | 138 us |
+| 92% `Rules.has_any_legal` (tray of 3) | 1941 us | 334 us |
+| 92% **`Dealer.deal`** | **6232 us** | **1092 us** |
+
+`Dealer.deal()` on a 92%-full tower is the figure #368 opened with, and `main`
+measures at 6232 us here against the issue's 6.3 ms, so the baseline
+reproduces. It is now about a fifth of that.
+
+**What got slower.** Three things, all small and all measured:
+
+- `Game.place` with a line clear costs 18-42 us more at every fill (85%:
+  176 -> 205 us; 60%: 175 -> 217 us). A clear moves the revision, and the
+  game-over check that follows it then pays to list the holes - about 27-42 us
+  at these fills - for a single question it cannot amortise. Listing the holes
+  walks the flat `_cells` index rather than calling `_index()` per cell, which
+  brought that pass down from ~145 us to ~30 us; what is left is the honest
+  cost of the first search after a change.
+- `has_any_legal()` is about 1 us slower on a near-empty tower (10.9 -> 11.9
+  us): the branch decision, on the path where the old scan already found a spot
+  at its first origin. An empty tower always takes `_scan_origins()`, so the
+  drag search there is `main`'s code by construction.
+- At 30% fill the whole section is within noise of `main` and slightly worse on
+  some rows (`Dealer.deal` 227 -> 263 us): the tower has 318 holes against
+  bounding boxes of up to 432 origins, so the two scans are close and the
+  switch is paying for little.
+
+**One measurement to distrust.** `Game.check_game_over (first fit)` reads 36-40
+us on `main` and 1.4 us here, which is not a 25x win: the case calls it
+repeatedly without moving the revision, so every call after the first is a memo
+hit. The `Rules.has_any_legal` rows above are the ones that measure the work.
+
+**Caveats.** The `place` section's towers are built by `place_board()`, not
+played. A random player tops out near half full, well short of the late game
+these numbers are about.
+
+**Correctness.** The new scan was checked against `main`'s over 5022
+piece/tower pairs - all 81 expanded pieces across 62 towers (empty, full, 24
+random densities, floor-only, top-only, one column, checkerboard, 24
+one-hole-at-a-time towers, and grids smaller than some pieces) - comparing the
+origins, their order, the boolean answer, both branches against each other, and
+the `out == null` question-only path of each. No mismatches.
+`tests/test_rules.gd` keeps the invariant as
+`test_both_scans_agree_for_every_piece`, and
+`test_legal_positions_run_from_the_floor_up_on_a_full_tower` covers the hole
+branch's order: the older order test leaves 431 holes and so only ever
+exercised `_scan_origins()`.
+
+This closes out the first bullet of #368. It also makes #377 (dropping the
+per-origin allocation in `can_place()`) not worth doing: on a full tower
+`can_place()` now runs about 35 times per search instead of about 400, so its
+20-36% per-call saving applies to a far smaller base than when it was measured.
+
 ### MP3 vs Ogg Vorbis music decode (#320, 2026-11-29)
 
 **Result: keep the MP3s.** In this test Ogg Vorbis cost the same or more CPU to decode than the MP3s, so switching formats wouldn't save anything.

@@ -202,6 +202,84 @@ func test_three_lines_through_one_cell() -> void:
 	check_eq(axes, [Rules.AXIS_X, Rules.AXIS_Y, Rules.AXIS_H], "one line per axis")
 
 
+## The scan has two ways round the grid and picks by which is cheaper
+## (#368), so the order has to be checked on a full tower too: the test
+## above leaves 431 holes and so takes the all-origins path, while this one
+## leaves 6 and takes the hole-driven path.
+func test_legal_positions_run_from_the_floor_up_on_a_full_tower() -> void:
+	var g = _grid()
+	for h in range(g.height):
+		for y in range(g.depth):
+			for x in range(g.width):
+				g.set_filled(Vector3i(x, y, h), true)
+	# Three pairs of holes, each a spot for a flat 2-bar, at three heights.
+	for c in [
+		Vector3i(0, 2, 1),
+		Vector3i(1, 2, 1),
+		Vector3i(0, 0, 3),
+		Vector3i(1, 0, 3),
+		Vector3i(2, 1, 7),
+		Vector3i(3, 1, 7)
+	]:
+		g.set_filled(c, false)
+	check_eq(g.empty_count(), 6, "the tower has only the six holes")
+
+	var positions := Rules.legal_positions(g, _piece(BAR2_X))
+	check_eq(positions, [Vector3i(0, 2, 1), Vector3i(0, 0, 3), Vector3i(2, 1, 7)])
+	for i in range(1, positions.size()):
+		var a := positions[i - 1]
+		var b := positions[i]
+		check(Vector3i(a.z, a.y, a.x) < Vector3i(b.z, b.y, b.x), "%s comes before %s" % [a, b])
+
+
+## Whichever way round the grid the scan goes, it must find the same spots in
+## the same order. Checked for every piece, on towers from empty to full, on
+## a small grid so the suite stays quick.
+func test_both_scans_agree_for_every_piece() -> void:
+	var rng := RandomNumberGenerator.new()
+	var mismatched := 0
+	var pieces_seen := 0
+	for density in [0.0, 0.2, 0.5, 0.8, 0.95, 1.0]:
+		rng.seed = int(density * 100.0) + 1
+		var g := Grid.new(4, 4, 6)
+		for h in range(g.height):
+			for y in range(g.depth):
+				for x in range(g.width):
+					if rng.randf() < density:
+						g.set_filled(Vector3i(x, y, h), true)
+		for piece in cfg.pieces:
+			var span := Vector3i(
+				g.width - piece.size.x + 1, g.depth - piece.size.y + 1, g.height - piece.size.z + 1
+			)
+			if span.x < 1 or span.y < 1 or span.z < 1:
+				# Too big for this grid; the scan must say so without trying.
+				if not Rules.legal_positions(g, piece).is_empty():
+					mismatched += 1
+				continue
+			pieces_seen += 1
+			var by_origin: Array[Vector3i] = []
+			var by_hole: Array[Vector3i] = []
+			var any_origin: bool = Rules._scan_origins(g, piece, span, by_origin)
+			var any_hole: bool = Rules._scan_holes(g, piece, span, by_hole)
+			var picked := Rules.legal_positions(g, piece)
+			if by_origin != by_hole or picked != by_origin:
+				mismatched += 1
+				continue
+			# The question-only path (out == null) must agree with the list,
+			# in both scans and through has_any_legal.
+			var want: bool = not by_origin.is_empty()
+			if any_origin != want or any_hole != want:
+				mismatched += 1
+			elif Rules._scan_origins(g, piece, span, null) != want:
+				mismatched += 1
+			elif Rules._scan_holes(g, piece, span, null) != want:
+				mismatched += 1
+			elif Rules.has_any_legal(g, piece) != want:
+				mismatched += 1
+	check(pieces_seen > 0, "no piece was checked")
+	check_eq(mismatched, 0, "pieces where the two scans disagreed")
+
+
 # main.autoplay_one_move relies on this order.
 func test_legal_positions_run_from_the_floor_up() -> void:
 	var g = _grid()
