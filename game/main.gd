@@ -1,8 +1,9 @@
 extends Control
 ## The game screen, layout D: header, tower, piece tray, controls.
 ##
-## Builds its UI in code and connects input to the core game. Sizes and
-## styling follow the Gameplay artboard in the Qubist designs (390×844 pt).
+## Connects input to the core game and holds the screen's state, its cards and
+## its menus. GameHud builds the widgets and fills in the node references the
+## rest of this script reads.
 
 enum Screen { GAME, HOME, SETTINGS, STATS }
 
@@ -10,10 +11,10 @@ const Config := preload("res://core/config.gd")
 const Game := preload("res://core/game.gd")
 const ViewMath := preload("res://game/view_math.gd")
 const TowerView := preload("res://game/tower_view.gd")
-const SkyBackdrop := preload("res://game/sky_backdrop.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const SkyWeather := preload("res://game/sky_weather.gd")
 const PiecePreview := preload("res://game/piece_preview.gd")
+const GameHud := preload("res://game/game_hud.gd")
 const UI := preload("res://game/ui_style.gd")
 const Stats := preload("res://core/stats.gd")
 const SaveFile := preload("res://core/save_file.gd")
@@ -34,25 +35,11 @@ const HintToast := preload("res://game/hint_toast.gd")
 const Analytics := preload("res://core/analytics.gd")
 const ErrorReporter := preload("res://game/error_reporter.gd")
 const FramePacer := preload("res://game/frame_pacer.gd")
-const TowerRender := preload("res://game/tower_render.gd")
 const PerfMonitor := preload("res://game/perf_monitor.gd")
 const CustomMonitors := preload("res://game/custom_monitors.gd")
 const PerfCounters := preload("res://game/perf_counters.gd")
 ## Loaded only in debug builds, so release builds never reach it (#326).
 const BENCH_RUN_PATH := "res://game/bench_run.gd"
-
-# Layout, in points (one point is one pixel of the 390×844 base viewport).
-const GAP := 8
-const TRAY_HEIGHT := 140
-const CONTROLS_HEIGHT := 72
-
-## Axis labels around the tower's base (#53): small and quiet, so they don't
-## compete with the blocks. They fade out while the tower turns.
-const AXIS_LABEL_SIZE := 11
-## White, to read on the island's brick rim and earth underside (#23).
-const AXIS_LABEL_COLOR := Color(1, 1, 1, 0.92)
-const AXIS_LABEL_GAP := 10.0
-const AXIS_LABEL_FADE_SECONDS := 0.1
 
 const TRAY_FADE_SECONDS := 0.2
 ## A longer buzz as the tower starts to crumble (#132).
@@ -96,6 +83,9 @@ var score_feedback := ScoreFeedback.new(self)
 var shown_score: int:
 	get:
 		return score_feedback.shown_score
+
+## Builds the screen's widgets and keeps the axis labels beside the tower.
+var hud := GameHud.new(self)
 
 var tower: TowerView
 var viewport_box: SubViewportContainer
@@ -161,13 +151,6 @@ var _pending_game_over := false
 ## True while game.place() runs, so a game over it raises waits for the
 ## move's animation, which starts just after.
 var _placing := false
-## What the axis labels were last placed for (see _axis_labels_moved), so
-## idle frames skip them (#319). Read in place, so the check allocates
-## nothing per frame (#376).
-var _axis_labels_camera := TowerRender.CameraView.new()
-var _axis_labels_viewport := Vector2i.ZERO
-var _axis_labels_grid := Vector3i.ZERO
-var _axis_labels_sizes := PackedVector2Array()
 ## Whether each tray slot held a piece when its card was last written, so
 ## the card and its night colours are only written when that changes (#374).
 var _tray_filled: Array[bool] = []
@@ -189,7 +172,11 @@ func _ready() -> void:
 	add_child(ErrorReporter.new(analytics))
 	drag.target_changed.connect(_refresh_blocks)
 	drag.dropped.connect(_place)
-	_build_ui()
+	hud.build()
+	# Every slot starts out with the filled card (see _tray_filled).
+	_tray_filled.resize(tray_slots.size())
+	_tray_filled.fill(true)
+	_build_screens()
 	if perf_enabled:
 		custom_monitors = CustomMonitors.new(self)
 		add_child(custom_monitors)
@@ -300,7 +287,7 @@ func _use_game(next: Game) -> void:
 
 
 func _process(delta: float) -> void:
-	_update_axis_labels(delta)
+	hud.update_axis_labels(delta)
 	tutorial.update()
 	# Undo depends on drags, menus and animations, so it is checked each frame
 	# and written only when it changes.
@@ -367,51 +354,6 @@ func update_sky(delta: float) -> void:
 	var night := SkyView.night_amount()
 	if not is_equal_approx(tower.night_amount(), night):
 		tower.set_night(night)
-
-
-## Keeps the axis labels beside the base as the view zooms, resizes or turns.
-## Only does the work while they fade or when what they sit beside has moved
-## (#319).
-func _update_axis_labels(delta: float) -> void:
-	# The front corner swaps halfway through a turn, so hide the labels until
-	# the turn ends rather than have them jump.
-	var target := 0.0 if tower.rig.is_turning() else 1.0
-	var moved := _axis_labels_moved()
-	var fading := false
-	for label in axis_labels:
-		fading = fading or label.modulate.a != target
-	if not fading and not moved:
-		return
-	var points := tower.axis_label_points(AXIS_LABEL_GAP)
-	for i in range(axis_labels.size()):
-		var label := axis_labels[i]
-		label.modulate.a = move_toward(label.modulate.a, target, delta / AXIS_LABEL_FADE_SECONDS)
-		label.position = points[i] - label.size * 0.5
-	PerfCounters.bump(PerfCounters.LABEL_UPDATES, axis_labels.size())
-
-
-## Whether anything the axis labels' places depend on has changed since they
-## were last placed, remembering what it is now either way: the camera as the
-## tower's renderer sees it (turn, height, zoom and shake;
-## TowerRender.CameraView), the tower's viewport size and grid, and the
-## labels' own sizes.
-func _axis_labels_moved() -> bool:
-	var moved := _axis_labels_camera.take(tower.rig)
-	if _axis_labels_viewport != tower_viewport.size:
-		_axis_labels_viewport = tower_viewport.size
-		moved = true
-	if _axis_labels_grid != tower.grid_size:
-		_axis_labels_grid = tower.grid_size
-		moved = true
-	if _axis_labels_sizes.size() != axis_labels.size():
-		_axis_labels_sizes.resize(axis_labels.size())
-		moved = true
-	# A count, not range(): an array per frame is what this check is avoiding.
-	for i in axis_labels.size():
-		if _axis_labels_sizes[i] != axis_labels[i].size:
-			_axis_labels_sizes[i] = axis_labels[i].size
-			moved = true
-	return moved
 
 
 # --- Input ---
@@ -939,41 +881,12 @@ func _on_tray_refilled(_tray: Array) -> void:
 		tween.tween_property(preview, "modulate:a", 1.0, TRAY_FADE_SECONDS)
 
 
-# --- Building the UI ---
+# --- The cards and menus ---
 
 
-func _build_ui() -> void:
-	# The sky shows through the tower's viewport, behind the island (#23).
-	add_child(SkyBackdrop.new())
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", UI.SIDE_MARGIN)
-	margin.add_theme_constant_override("margin_right", UI.SIDE_MARGIN)
-	margin.add_theme_constant_override("margin_top", UI.SAFE_TOP)
-	margin.add_theme_constant_override("margin_bottom", UI.SAFE_BOTTOM)
-	add_child(margin)
-
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", GAP)
-	margin.add_child(column)
-	column.add_child(_build_header())
-	column.add_child(_build_tower_area())
-	column.add_child(_build_tray())
-	column.add_child(_build_controls())
-
-	# Over the tower, under the dragged piece, the cards and the menus.
-	weather = SkyWeather.new()
-	add_child(weather)
-
-	drag_preview = PiecePreview.new()
-	drag_preview.size = Vector2(110, 110)
-	drag_preview.unit = 18.0
-	drag_preview.visible = false
-	add_child(drag_preview)
-
+## The cards and menus that cover the game screen, in the order they sit in.
+## The widgets under them are the HUD's (game/game_hud.gd).
+func _build_screens() -> void:
 	game_over_card = GameOverCard.new()
 	game_over_card.play_again_pressed.connect(new_game)
 	game_over_card.home_pressed.connect(show_home)
@@ -1013,237 +926,6 @@ func _build_ui() -> void:
 	tutorial_overlay.skip_pressed.connect(tutorial.skip)
 	tutorial.finished.connect(_on_tutorial_finished)
 	add_child(tutorial_overlay)
-
-
-func _build_header() -> Control:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = UI.HEADER_HEIGHT
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-
-	# Home and Undo sit opposite Settings. Both sides get the same width,
-	# so the score stays centered (#163).
-	var left := _header_side(BoxContainer.ALIGNMENT_BEGIN)
-	home_button = SkyView.by_night(UI.icon_button("home", "Home")) as Button
-	home_button.pressed.connect(show_home)
-	left.add_child(home_button)
-	undo_button = SkyView.by_night(UI.icon_button("undo", "Undo")) as Button
-	undo_button.pressed.connect(undo)
-	left.add_child(undo_button)
-	row.add_child(left)
-
-	var scores := VBoxContainer.new()
-	scores.alignment = BoxContainer.ALIGNMENT_CENTER
-	scores.add_theme_constant_override("separation", 2)
-	score_label = SkyView.ink(UI.label("0", 36, UI.SKY_INK, HORIZONTAL_ALIGNMENT_CENTER)) as Label
-	score_label.add_theme_font_override("font", UI.title_font(600))
-	best_label = SkyView.muted(UI.label("", 11, UI.SKY_MUTED)) as Label
-	best_label.add_theme_font_override("font", UI.body_font(700, 1))
-	best_row = HBoxContainer.new()
-	best_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	best_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	best_row.add_theme_constant_override("separation", 4)
-	var crown := GameOverCard.Crown.new()
-	crown.custom_minimum_size = Vector2(12, 12)
-	crown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	best_row.add_child(crown)
-	best_row.add_child(best_label)
-	scores.add_child(score_label)
-	scores.add_child(best_row)
-	row.add_child(scores)
-
-	var right := _header_side(BoxContainer.ALIGNMENT_END)
-	settings_button = SkyView.by_night(UI.icon_button("settings", "Settings")) as Button
-	settings_button.pressed.connect(show_settings)
-	right.add_child(settings_button)
-	row.add_child(right)
-	return row
-
-
-## One side of the header. Both sides expand equally around the score.
-func _header_side(alignment: BoxContainer.AlignmentMode) -> HBoxContainer:
-	var side := HBoxContainer.new()
-	side.alignment = alignment
-	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side.add_theme_constant_override("separation", 8)
-	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return side
-
-
-func _build_tower_area() -> Control:
-	var area := Control.new()
-	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	area.clip_contents = true
-	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	viewport_box = SubViewportContainer.new()
-	viewport_box.stretch = true
-	viewport_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	viewport_box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	area.add_child(viewport_box)
-
-	var sub := SubViewport.new()
-	sub.own_world_3d = true
-	sub.transparent_bg = true
-	TowerRender.apply_quality(sub)
-	viewport_box.add_child(sub)
-	tower_viewport = sub
-	tower = TowerView.new()
-	sub.add_child(tower)
-	tower.setup(config.grid_size)
-	# A resized or reshown viewport needs fresh frames even when idle. Two of
-	# them (#359): the frame the viewport comes back on draws nothing, so a
-	# single one would be spent on it and the tower would stay blank until
-	# the idle refresh a second later.
-	sub.size_changed.connect(func(): tower.request_render(2))
-	viewport_box.visibility_changed.connect(func(): tower.request_render(2))
-	_apply_setting("grid_ticks")
-	tower.rig.view_changed.connect(func(_step): _refresh())
-	tower.move_animation_finished.connect(_on_move_animation_finished)
-	tower.crumble_finished.connect(_on_crumble_finished)
-
-	for axis_name in Swiper.AXIS_NAMES:
-		var axis_label := UI.label(
-			axis_name, AXIS_LABEL_SIZE, AXIS_LABEL_COLOR, HORIZONTAL_ALIGNMENT_CENTER
-		)
-		area.add_child(axis_label)
-		axis_labels.append(axis_label)
-
-	slice_chip = UI.label("", 13, UI.SKY_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	slice_chip.add_theme_font_override("font", UI.body_font(700))
-	slice_chip.add_theme_stylebox_override("normal", UI.card(UI.WHITE, 16, Vector2(12, 6)))
-	slice_chip.position = Vector2(12, 12)
-	slice_chip.visible = false
-	SkyView.by_night(slice_chip)
-	area.add_child(slice_chip)
-
-	show_all_button = UI.text_button("Show all", 13)
-	show_all_button.custom_minimum_size = Vector2(96, 44)
-	show_all_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	show_all_button.offset_left = -108
-	show_all_button.offset_right = -12
-	show_all_button.offset_top = 8
-	show_all_button.offset_bottom = 52
-	show_all_button.pressed.connect(func(): _set_slice_depth(0))
-	show_all_button.visible = false
-	SkyView.by_night(show_all_button)
-	area.add_child(show_all_button)
-
-	# Rotate buttons sit in the bottom corners beside the base, so the swiper
-	# can use the whole controls row (it has a third, Z, axis button the
-	# design's row leaves out). Round white 56-point buttons, as designed.
-	for dir in [-1, 1]:
-		var b := UI.icon_button(
-			"rotate_left" if dir < 0 else "rotate_right",
-			"Rotate tower left" if dir < 0 else "Rotate tower right",
-			56,
-			28
-		)
-		b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT if dir < 0 else Control.PRESET_BOTTOM_RIGHT)
-		b.offset_left = 4 if dir < 0 else -60
-		b.offset_right = 60 if dir < 0 else -4
-		b.offset_top = -64
-		b.offset_bottom = -8
-		b.pressed.connect(_turn.bind(dir))
-		SkyView.by_night(b)
-		area.add_child(b)
-		rotate_buttons.append(b)
-	return area
-
-
-func _build_tray() -> Control:
-	var tray := HBoxContainer.new()
-	tray.custom_minimum_size.y = TRAY_HEIGHT
-	tray.add_theme_constant_override("separation", 12)
-	tray_cards = [_tray_card(false), _tray_card(true)]
-	for i in range(config.tray_size):
-		var slot := PanelContainer.new()
-		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.mouse_filter = Control.MOUSE_FILTER_STOP
-		slot.add_theme_stylebox_override("panel", tray_cards[1])
-		slot.gui_input.connect(_on_slot_input.bind(i))
-		var preview := PiecePreview.new()
-		preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		slot.add_child(preview)
-		SkyView.by_night(slot)
-		tray.add_child(slot)
-		tray_slots.append(slot)
-		tray_previews.append(preview)
-		_tray_filled.append(true)
-	return tray
-
-
-## A tray slot's card: white and raised when it holds a piece, a faint
-## outline once the piece is placed. Both are built once, into tray_cards;
-## SkyView.paint_night() gives whichever a slot takes its night colours.
-static func _tray_card(filled: bool) -> StyleBoxFlat:
-	if filled:
-		return UI.card(UI.TRAY_CARD, 20)
-	return UI.box(Color(1, 1, 1, 0.25), 20, Vector2.ZERO, Color(1, 1, 1, 0.7), 2)
-
-
-func _build_controls() -> Control:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = CONTROLS_HEIGHT
-	row.add_theme_constant_override("separation", 8)
-
-	swiper_bar = PanelContainer.new()
-	swiper_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	swiper_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	swiper_bar.custom_minimum_size.y = 56
-	var bar_card := UI.card(UI.WHITE, 28, Vector2(6, 6))
-	# Extra room past the slider's end, so the knob doesn't crowd the bar's
-	# rounded edge.
-	bar_card.content_margin_right = 18
-	swiper_bar.add_theme_stylebox_override("panel", bar_card)
-	var inner := HBoxContainer.new()
-	inner.add_theme_constant_override("separation", 10)
-	swiper_bar.add_child(inner)
-
-	# The axis toggle: a pale pill track with the chosen axis drawn as the
-	# teal primary key, ledge and all (#162).
-	var axes := HBoxContainer.new()
-	var track := UI.segment_track(axes, 22)
-	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var group := ButtonGroup.new()
-	for mode in [ViewMath.MODE_X, ViewMath.MODE_Y, ViewMath.MODE_Z]:
-		var b := UI.segment_button(
-			Swiper.AXIS_NAMES[mode], 15, UI.accent_key(20, UI.SKY_ACCENT, 3), UI.WHITE, UI.SKY_MUTED
-		)
-		b.add_theme_font_override("font", UI.title_font(600))
-		b.button_group = group
-		b.custom_minimum_size = Vector2(40, 40)
-		b.add_theme_stylebox_override("hover", UI.box(Color(1, 1, 1, 0.6), 20))
-		b.pressed.connect(_set_slice_mode.bind(mode))
-		b.pressed.connect(_on_swiper_used)
-		axes.add_child(b)
-		axis_buttons.append(b)
-	inner.add_child(track)
-
-	# The chip over the tower names the slice, so the slider gets the bar's
-	# full height and a large grabber to make it easy to hit with a thumb.
-	slice_slider = HSlider.new()
-	slice_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slice_slider.size_flags_vertical = Control.SIZE_FILL
-	slice_slider.min_value = 0
-	slice_slider.max_value = config.grid_size.y - 1
-	slice_slider.step = 1
-	slice_slider.focus_mode = Control.FOCUS_NONE
-	slice_slider.custom_minimum_size.y = 40
-	UI.style_slider(slice_slider, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
-	slice_slider.value_changed.connect(
-		func(v: float):
-			_set_slice_depth(int(v))
-			_on_swiper_used()
-	)
-	slice_slider.drag_started.connect(swiper.begin_sweep)
-	slice_slider.drag_ended.connect(func(_changed: bool): swiper.end_sweep())
-	inner.add_child(slice_slider)
-	# Navy at night, with the track, axis keys and slider inside it (#219).
-	SkyView.by_night(swiper_bar)
-	row.add_child(swiper_bar)
-
-	return row
 
 
 # --- Test hooks ---

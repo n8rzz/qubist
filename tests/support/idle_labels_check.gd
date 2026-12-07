@@ -3,6 +3,7 @@ extends RefCounted
 ## no axis label or light (#319); a zoom, a shake or a turn still moves the
 ## labels, and a turn fades them.
 
+const GameHud := preload("res://game/game_hud.gd")
 const PerfCounters := preload("res://game/perf_counters.gd")
 const SkyView := preload("res://game/sky_view.gd")
 
@@ -20,11 +21,11 @@ static func run(main, failures: Array[String]) -> void:
 	var rig = main.tower.rig
 	var settle := func() -> void:
 		for i in 3:
-			main._update_axis_labels(1.0)
+			main.hud.update_axis_labels(1.0)
 			main.update_sky(0.0)
 	# Each label beside its point and fully shown.
 	var placed := func() -> bool:
-		var points: Array[Vector2] = main.tower.axis_label_points(main.AXIS_LABEL_GAP)
+		var points: Array[Vector2] = main.tower.axis_label_points(GameHud.AXIS_LABEL_GAP)
 		for i in labels.size():
 			if labels[i].position.distance_to(points[i] - labels[i].size * 0.5) > 0.01:
 				return false
@@ -53,7 +54,7 @@ static func run(main, failures: Array[String]) -> void:
 	rig.zoom_by(1.0 / 1.3)
 
 	main.turn(1, false)
-	main._update_axis_labels(0.05)
+	main.hud.update_axis_labels(0.05)
 	if labels[0].modulate.a >= 1.0:
 		failures.append("the axis labels did not fade during a turn")
 	rig.finish_turn()
