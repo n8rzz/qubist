@@ -149,12 +149,12 @@ func _solid_cubes() -> int:
 
 func _crumbling_cubes() -> int:
 	var tower = _tower()
-	return tower.crumbling_count() if tower != null else 0
+	return tower.crumble.crumbling_count() if tower != null else 0
 
 
 func _rubble() -> int:
 	var tower = _tower()
-	return tower.rubble_count() if tower != null else 0
+	return tower.crumble.rubble_count() if tower != null else 0
 
 
 func _faded_cubes() -> int:
@@ -164,7 +164,7 @@ func _faded_cubes() -> int:
 
 func _clearing_cubes() -> int:
 	var tower = _tower()
-	return tower.clearing_count() if tower != null else 0
+	return tower.burst.clearing_count() if tower != null else 0
 
 
 func _tower_renders_per_sec() -> float:

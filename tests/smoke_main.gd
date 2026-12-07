@@ -250,7 +250,7 @@ func _check_still_clear() -> void:
 	var tower = main.tower
 	var cleared: Array = [Vector3i(0, 0, 0), Vector3i(1, 0, 0)]
 	tower.play_move([Vector3i(0, 0, 0)], cleared, {}, 3)
-	var burst = tower._burst
+	var burst = tower.burst
 	_expect_still(
 		burst._fading.multimesh.instance_count == cleared.size(),
 		"cleared cubes are not drawn fading"
@@ -710,16 +710,16 @@ func _check_crumble() -> void:
 		failures.append(
 			"the held game over did not open the game-over card once the tower crumbled"
 		)
-	if tower.rubble_count() != cubes * TowerCrumble.RUBBLE_PER_CUBE:
+	if tower.crumble.rubble_count() != cubes * TowerCrumble.RUBBLE_PER_CUBE:
 		failures.append(
 			(
 				"rubble has %d pieces, expected %d"
-				% [tower.rubble_count(), cubes * TowerCrumble.RUBBLE_PER_CUBE]
+				% [tower.crumble.rubble_count(), cubes * TowerCrumble.RUBBLE_PER_CUBE]
 			)
 		)
-	if tower.crumbling_count() != 0:
+	if tower.crumble.crumbling_count() != 0:
 		failures.append("whole cubes left standing after the crumble")
-	for rest in tower.rubble_rests():
+	for rest in tower.crumble.rubble_rests():
 		if rest.y < 0.0 or Vector2(rest.x, rest.z).length() > 4.0:
 			failures.append("rubble came to rest off the island at %s" % rest)
 			break
@@ -728,7 +728,7 @@ func _check_crumble() -> void:
 ## Dust puffs, shared by the line clear and the crumble (#234), are drawn
 ## only from when their cube breaks until their life is over.
 func _check_puffs() -> void:
-	var burst = main.tower._burst
+	var burst = main.tower.burst
 	var mm := BlockArt.multimesh(true)
 	var starts: Array[float] = [1.0, 2.0]
 	var puffs: Array = []
@@ -1046,7 +1046,7 @@ func _check_sound_switches() -> void:
 		failures.append("a fresh screen did not apply the saved sound settings")
 	reopened.queue_free()
 	main.new_game()
-	if main.tower.has_crumbled() or main.tower.rubble_count() != 0:
+	if main.tower.has_crumbled() or main.tower.crumble.rubble_count() != 0:
 		failures.append("a new game kept the last game's rubble")
 	for key in switches:
 		switches[key].button_pressed = true
