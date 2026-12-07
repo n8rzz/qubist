@@ -98,19 +98,25 @@ func test_clouds_bob_out_of_step() -> void:
 
 func test_santa_is_mid_sky_when_the_clock_stands_still() -> void:
 	# Reduce Motion stops the clock at 0, so he has to be on screen then.
-	var at: Array = SkyBackdrop.santa_at(0.0, 390.0)
-	check(at[2], "Santa should be crossing at second 0")
-	check(at[0].x > 0.0 and at[0].x < 390.0, "Santa should be on screen at second 0: %f" % at[0].x)
+	var at := SkyBackdrop.santa_at(0.0, 390.0)
+	check(at.crossing, "Santa should be crossing at second 0")
+	check(
+		at.position.x > 0.0 and at.position.x < 390.0,
+		"Santa should be on screen at second 0: %f" % at.position.x
+	)
 
 
 func test_santa_flies_right_and_starts_and_ends_offscreen() -> void:
 	var half := SkyBackdrop.SANTA_CROSSING_SECONDS * 0.5
-	var start: Array = SkyBackdrop.santa_at(-half + 0.001, 390.0)
-	var end: Array = SkyBackdrop.santa_at(half - 0.001, 390.0)
-	check(start[0].x < -100.0, "Santa should come in from past the left edge: %f" % start[0].x)
-	check(end[0].x > 390.0, "Santa should leave past the right edge: %f" % end[0].x)
+	var start := SkyBackdrop.santa_at(-half + 0.001, 390.0)
+	var end := SkyBackdrop.santa_at(half - 0.001, 390.0)
 	check(
-		SkyBackdrop.santa_at(1.0, 390.0)[0].x > SkyBackdrop.santa_at(0.0, 390.0)[0].x,
+		start.position.x < -100.0,
+		"Santa should come in from past the left edge: %f" % start.position.x
+	)
+	check(end.position.x > 390.0, "Santa should leave past the right edge: %f" % end.position.x)
+	check(
+		SkyBackdrop.santa_at(1.0, 390.0).position.x > SkyBackdrop.santa_at(0.0, 390.0).position.x,
 		"Santa should fly right"
 	)
 
@@ -119,15 +125,15 @@ func test_santa_only_comes_by_now_and_then() -> void:
 	var crossing := 0
 	var steps := 400
 	for i in steps:
-		if SkyBackdrop.santa_at(i * SkyBackdrop.SANTA_EVERY_SECONDS / steps, 390.0)[2]:
+		if SkyBackdrop.santa_at(i * SkyBackdrop.SANTA_EVERY_SECONDS / steps, 390.0).crossing:
 			crossing += 1
 	var share := float(crossing) / steps
 	check(
 		share > 0.3 and share < 0.5, "Santa should be in the sky about 40%% of the time: %f" % share
 	)
-	var later: Array = SkyBackdrop.santa_at(SkyBackdrop.SANTA_EVERY_SECONDS, 390.0)
+	var later := SkyBackdrop.santa_at(SkyBackdrop.SANTA_EVERY_SECONDS, 390.0)
 	check(
-		is_equal_approx(later[0].x, SkyBackdrop.santa_at(0.0, 390.0)[0].x),
+		is_equal_approx(later.position.x, SkyBackdrop.santa_at(0.0, 390.0).position.x),
 		"Santa should come back around"
 	)
 
