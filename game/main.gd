@@ -109,6 +109,9 @@ var best_row: HBoxContainer
 var best_label: Label
 var tray_slots: Array[PanelContainer] = []
 var tray_previews: Array = []
+## The two tray cards, built once and shared by the slots: empty at 0,
+## filled at 1. A refresh assigns one instead of building one (#374).
+var tray_cards: Array[StyleBoxFlat] = []
 var drag_preview: PiecePreview
 var slice_chip: Label
 var show_all_button: Button
@@ -161,6 +164,9 @@ var _placing := false
 ## What the axis labels were last placed for (see _axis_label_view), so idle
 ## frames skip them (#319).
 var _axis_labels_placed_for: Array = []
+## Whether each tray slot held a piece when its card was last written, so
+## the card and its night colours are only written when that changes (#374).
+var _tray_filled: Array[bool] = []
 
 
 func _ready() -> void:
@@ -569,8 +575,13 @@ func _refresh() -> void:
 	for i in range(tray_slots.size()):
 		var piece = game.tray[i] if i < game.tray.size() else null
 		tray_previews[i].set_piece(piece, step)
-		tray_slots[i].add_theme_stylebox_override("panel", _tray_card(piece != null))
-		SkyView.paint_night(tray_slots[i])
+		# The slot keeps its card until it fills or empties; a card swapped
+		# in needs its night colours (#374).
+		var filled := piece != null
+		if filled != _tray_filled[i]:
+			_tray_filled[i] = filled
+			tray_slots[i].add_theme_stylebox_override("panel", tray_cards[int(filled)])
+			SkyView.paint_night(tray_slots[i])
 
 	swiper.fit(step)
 	slice_slider.max_value = swiper.layer_count(step) - 1
@@ -1128,11 +1139,12 @@ func _build_tray() -> Control:
 	var tray := HBoxContainer.new()
 	tray.custom_minimum_size.y = TRAY_HEIGHT
 	tray.add_theme_constant_override("separation", 12)
+	tray_cards = [_tray_card(false), _tray_card(true)]
 	for i in range(config.tray_size):
 		var slot := PanelContainer.new()
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
-		slot.add_theme_stylebox_override("panel", _tray_card(true))
+		slot.add_theme_stylebox_override("panel", tray_cards[1])
 		slot.gui_input.connect(_on_slot_input.bind(i))
 		var preview := PiecePreview.new()
 		preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1142,12 +1154,13 @@ func _build_tray() -> Control:
 		tray.add_child(slot)
 		tray_slots.append(slot)
 		tray_previews.append(preview)
+		_tray_filled.append(true)
 	return tray
 
 
 ## A tray slot's card: white and raised when it holds a piece, a faint
-## outline once the piece is placed. SkyView.paint_night() gives it its
-## night colours.
+## outline once the piece is placed. Both are built once, into tray_cards;
+## SkyView.paint_night() gives whichever a slot takes its night colours.
 static func _tray_card(filled: bool) -> StyleBoxFlat:
 	if filled:
 		return UI.card(UI.TRAY_CARD, 20)
