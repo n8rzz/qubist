@@ -131,8 +131,8 @@ func test_follow_clock_leaves_a_manual_pick() -> void:
 func test_gradients_match_the_design_at_their_stops() -> void:
 	for time in SkyView.GRADIENTS:
 		for stop in SkyView.GRADIENTS[time]:
-			var got := SkyView.gradient_color(time, stop[0])
-			check(got.is_equal_approx(stop[1]), "%s at %.2f" % [time, stop[0]])
+			var got := SkyView.gradient_color(time, stop.stop)
+			check(got.is_equal_approx(stop.color), "%s at %.2f" % [time, stop.stop])
 	var stops := SkyView.gradient_stops()
 	check_eq(stops[0], 0.0, "starts at the top")
 	check_eq(stops[-1], 1.0, "ends at the bottom")
@@ -165,13 +165,14 @@ func test_night_light_keeps_the_tower_readable() -> void:
 
 func test_tree_shapes_fit_every_season() -> void:
 	for key in SkyView.TREES:
-		var canopy: Array = SkyView.TREES[key][1]
+		check_eq(SkyView.TREES[key].keys(), ["trunk", "canopy"], "%s names its parts" % key)
+		var canopy: Array = SkyView.TREES[key]["canopy"]
 		if canopy.is_empty():
 			continue
 		for puff in SkyView.TREE_PUFFS:
 			check(puff[3] < canopy.size(), "%s has a colour for every puff" % key)
 	check(
-		SkyView.TREES["fall"][1][SkyView.TREE_FALLEN_LEAF] == Color("#C8502A"),
+		SkyView.TREES["fall"]["canopy"][SkyView.TREE_FALLEN_LEAF] == Color("#C8502A"),
 		"fallen leaves stay deep red"
 	)
 	for branch in SkyView.TREE_BRANCHES:
@@ -179,8 +180,11 @@ func test_tree_shapes_fit_every_season() -> void:
 
 
 func test_falling_petals_and_leaves_match_the_tree() -> void:
-	check(SkyWeather.PETALS == SkyView.TREES["spring"][1], "petals are the spring canopy (#210)")
-	var fall: Array = SkyView.TREES["fall"][1]
+	check(
+		SkyWeather.PETALS == SkyView.TREES["spring"]["canopy"],
+		"petals are the spring canopy (#210)"
+	)
+	var fall: Array = SkyView.TREES["fall"]["canopy"]
 	check(SkyWeather.LEAVES.slice(0, fall.size()) == fall, "leaves start with the fall canopy")
 	check(SkyWeather.LEAVES.has(Color("#D9A441")), "leaves keep their extra gold")
 
@@ -457,14 +461,16 @@ func test_features_by_view() -> void:
 func test_falling_particles_fall_and_loop() -> void:
 	for kind in SkyWeather.FALLING:
 		for i in 5:
-			var a: Array = SkyWeather.falling_at(kind, i, 0.0)
-			var b: Array = SkyWeather.falling_at(kind, i, 0.5)
-			var p: float = a[2]
-			if p < 0.9:
-				check(b[0].y > a[0].y, "%s %d falls" % [kind, i])
+			var a := SkyWeather.falling_at(kind, i, 0.0)
+			var b := SkyWeather.falling_at(kind, i, 0.5)
+			if a.progress < 0.9:
+				check(b.position.y > a.position.y, "%s %d falls" % [kind, i])
 			for step in 50:
-				var at: Array = SkyWeather.falling_at(kind, i, step * 1.3)
-				check(at[0].y >= -40.0 and at[0].y <= 640.0, "%s %d stays in its band" % [kind, i])
+				var at := SkyWeather.falling_at(kind, i, step * 1.3)
+				check(
+					at.position.y >= -40.0 and at.position.y <= 640.0,
+					"%s %d stays in its band" % [kind, i]
+				)
 
 
 func test_still_sky_stops_the_clock() -> void:

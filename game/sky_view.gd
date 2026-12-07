@@ -23,7 +23,8 @@ const CLOCK_CHECK_SECONDS := 30.0
 ## more than the backdrop's stops and clouds and the island's colours.
 const MIXED_CACHE_SIZE := 64
 
-## Sky gradients, top to bottom, as [stop, colour] pairs.
+## Sky gradients, top to bottom; see Palette.SKY_GRADIENTS for a stop's
+## fields.
 const GRADIENTS := Palette.SKY_GRADIENTS
 ## Cloud colour, and how opaque clouds are compared with the day's.
 const CLOUD_COLORS := Palette.CLOUD_COLORS
@@ -586,11 +587,11 @@ static func gradient_color(for_time: String, t: float) -> Color:
 	var stops: Array = GRADIENTS[for_time]
 	t = clampf(t, 0.0, 1.0)
 	for i in range(1, stops.size()):
-		if t <= stops[i][0]:
-			var a: Array = stops[i - 1]
-			var b: Array = stops[i]
-			return (a[1] as Color).lerp(b[1], (t - a[0]) / (b[0] - a[0]))
-	return stops[-1][1]
+		if t <= stops[i].stop:
+			var a: Dictionary = stops[i - 1]
+			var b: Dictionary = stops[i]
+			return (a.color as Color).lerp(b.color, (t - a.stop) / (b.stop - a.stop))
+	return stops[-1].color
 
 
 ## The sky's colour at `t`, across the crossfade.
@@ -616,7 +617,7 @@ static func _all_gradient_stops() -> PackedFloat32Array:
 	var stops := {}
 	for key in GRADIENTS:
 		for stop in GRADIENTS[key]:
-			stops[stop[0]] = true
+			stops[stop.stop] = true
 	var out := PackedFloat32Array(stops.keys())
 	out.sort()
 	return out

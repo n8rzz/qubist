@@ -119,8 +119,8 @@ var _snow := 0.0
 ## How far it's night (#253), as set_night() last set it.
 var _night := 0.0
 ## The bounding box's and the ticks' line materials, each with its day and
-## night colours: [material, day, night].
-var _night_lines: Array = []
+## night colours.
+var _night_lines: Array[NightLine] = []
 var _island: FloatingIsland
 ## The camera rig's yaw the sun was last turned for.
 var _sun_yaw := NAN
@@ -323,8 +323,8 @@ func snow_amount() -> float:
 ## (#253), 0 by day to 1 at night.
 func set_night(amount: float) -> void:
 	_night = amount
-	for entry in _night_lines:
-		(entry[0] as StandardMaterial3D).albedo_color = (entry[1] as Color).lerp(entry[2], amount)
+	for line in _night_lines:
+		line.material.albedo_color = line.day.lerp(line.night, amount)
 	request_render()
 
 
@@ -481,12 +481,18 @@ func _build_ghost_lines(cells: Array) -> void:
 	if edges.outer.is_empty():
 		return
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	for group in [[edges.inner, GHOST_INNER_LINE_ALPHA], [edges.outer, 1.0]]:
-		for e in group[0]:
-			mesh.surface_set_color(Color(1, 1, 1, group[1]))
-			mesh.surface_add_vertex(ViewMath.corner_to_world(e[0], grid_size))
-			mesh.surface_add_vertex(ViewMath.corner_to_world(e[1], grid_size))
+	_add_ghost_edges(mesh, edges.inner, GHOST_INNER_LINE_ALPHA)
+	_add_ghost_edges(mesh, edges.outer, 1.0)
 	mesh.surface_end()
+
+
+## Adds `edges`, each a pair of grid corners, to the open surface of `mesh`
+## at `alpha`.
+func _add_ghost_edges(mesh: ImmediateMesh, edges: Array, alpha: float) -> void:
+	for e in edges:
+		mesh.surface_set_color(Color(1, 1, 1, alpha))
+		mesh.surface_add_vertex(ViewMath.corner_to_world(e[0], grid_size))
+		mesh.surface_add_vertex(ViewMath.corner_to_world(e[1], grid_size))
 
 
 # --- The line clear (#24), played by game/clear_burst.gd ---
@@ -680,7 +686,7 @@ func _early_lines_material(color: Color) -> StandardMaterial3D:
 ## An early lines material that set_night() fades from `day` to `night`.
 func _night_lines_material(day: Color, night: Color) -> StandardMaterial3D:
 	var m := _early_lines_material(day.lerp(night, _night))
-	_night_lines.append([m, day, night])
+	_night_lines.append(NightLine.new(m, day, night))
 	return m
 
 
@@ -742,17 +748,32 @@ func _add_guides() -> void:
 func _add_ticks() -> void:
 	var ticks := ViewMath.border_ticks(grid_size)
 	var mesh := ImmediateMesh.new()
-	for group in [
-		[ticks.minor, TICK_COLOR, TICK_NIGHT_COLOR],
-		[ticks.major, MAJOR_TICK_COLOR, MAJOR_TICK_NIGHT_COLOR]
-	]:
-		var points: Array = group[0]
-		if points.is_empty():
-			continue
-		mesh.surface_begin(Mesh.PRIMITIVE_LINES, _night_lines_material(group[1], group[2]))
-		for p in points:
-			mesh.surface_add_vertex(p)
-		mesh.surface_end()
+	_add_tick_surface(mesh, ticks.minor, TICK_COLOR, TICK_NIGHT_COLOR)
+	_add_tick_surface(mesh, ticks.major, MAJOR_TICK_COLOR, MAJOR_TICK_NIGHT_COLOR)
 	_ticks.mesh = mesh
 	_ticks.visible = false
 	add_child(BlockArt.no_shadows(_ticks))
+
+
+## One line surface of `mesh` for `points`, in a material set_night() fades
+## from `day` to `night`. Adds nothing when there are no points.
+func _add_tick_surface(mesh: ImmediateMesh, points: Array, day: Color, night: Color) -> void:
+	if points.is_empty():
+		return
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES, _night_lines_material(day, night))
+	for p in points:
+		mesh.surface_add_vertex(p)
+	mesh.surface_end()
+
+
+## One line material and the day and night colours set_night() fades it
+## between.
+class NightLine:
+	var material: StandardMaterial3D
+	var day: Color
+	var night: Color
+
+	func _init(for_material: StandardMaterial3D, for_day: Color, for_night: Color) -> void:
+		material = for_material
+		day = for_day
+		night = for_night

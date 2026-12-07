@@ -69,6 +69,24 @@ func test_changes_ask_for_a_render() -> void:
 	_free_view(view)
 
 
+## set_night() fades every line material it handed out from its own day
+## colour to its own night one (#253), each pair kept in a NightLine (#376).
+func test_night_lines_fade_between_their_own_two_colours() -> void:
+	var view := TowerView.new()
+	var guide := view._night_lines_material(view.GUIDE_COLOR, view.GUIDE_NIGHT_COLOR)
+	var tick := view._night_lines_material(view.TICK_COLOR, view.TICK_NIGHT_COLOR)
+	check(guide.albedo_color.is_equal_approx(view.GUIDE_COLOR), "by day, the day colour")
+	view.set_night(1.0)
+	check(guide.albedo_color.is_equal_approx(view.GUIDE_NIGHT_COLOR), "at night, the night one")
+	check(tick.albedo_color.is_equal_approx(view.TICK_NIGHT_COLOR), "each keeps its own pair")
+	view.set_night(0.5)
+	check(
+		guide.albedo_color.is_equal_approx(view.GUIDE_COLOR.lerp(view.GUIDE_NIGHT_COLOR, 0.5)),
+		"halfway, halfway between"
+	)
+	_free_view(view)
+
+
 func test_idle_refresh_is_a_slow_safety_net() -> void:
 	var view := TowerView.new()
 	view.should_render(false, 0.0)
