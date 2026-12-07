@@ -83,6 +83,7 @@ func _process(_delta: float) -> bool:
 	elif frame == 22:
 		TowerRenderCheck.run(main, failures)
 		IdleLabelsCheck.run(main, failures)
+		_check_tray_cards()
 		_check_touch_input()
 	elif frame == 23:
 		# Free the screen and give the audio thread a moment to drop its
@@ -946,6 +947,39 @@ func _check_grid_ticks() -> void:
 	if main.tower.grid_ticks_visible():
 		failures.append("turning off Grid ticks did not hide them")
 	SaveFile.remove(saves.settings_path)
+
+
+## A tray slot keeps its card between refreshes and takes the other one only
+## when it fills or empties; a card swapped in at night wears the sky's night
+## colours (#374).
+func _check_tray_cards() -> void:
+	_start_plain_game()
+	var slot: PanelContainer = main.tray_slots[0]
+	var filled: StyleBox = slot.get_theme_stylebox("panel")
+	if filled != main.tray_cards[1]:
+		failures.append("a filled slot does not wear the shared filled card")
+	main.turn(1, true)
+	main._refresh()
+	if slot.get_theme_stylebox("panel") != filled:
+		failures.append("a refresh gave a filled slot a new card")
+
+	var was: Array = [SkyView.season, SkyView.time_of_day]
+	SkyView.show("fall", "night", true)
+	if not main.autoplay_one_move():
+		failures.append("the tray-card check could not place a piece")
+	else:
+		main.finish_animations()
+		var empty := slot.get_theme_stylebox("panel") as StyleBoxFlat
+		if empty != main.tray_cards[0]:
+			failures.append("an emptied slot does not wear the shared empty card")
+		# The empty card's faint white fill, dimmed for the night (#219).
+		elif not empty.bg_color.is_equal_approx(Color(1, 1, 1, 0.08)):
+			failures.append("an emptied slot at night has fill %s" % empty.bg_color)
+		main.undo_button.pressed.emit()
+		if slot.get_theme_stylebox("panel") != filled:
+			failures.append("undo did not put the filled card back")
+	SkyView.show(was[0], was[1], true)
+	main.update_sky(0.0)
 
 
 ## The tower's bounding box is grey by day and ice blue at night, so it
