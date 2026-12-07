@@ -94,12 +94,15 @@ func empty_cells() -> Array[Vector3i]:
 		return _empty
 	_empty_revision = revision
 	var out: Array[Vector3i] = []
+	# x runs fastest in `_cells`, so the flat index just counts up: walking it
+	# alongside the loops saves a call to _index() for all 432 cells.
+	var i := 0
 	for h in range(height):
 		for y in range(depth):
 			for x in range(width):
-				var c := Vector3i(x, y, h)
-				if _cells[_index(c)] == 0:
-					out.append(c)
+				if _cells[i] == 0:
+					out.append(Vector3i(x, y, h))
+				i += 1
 	_empty = out
 	return _empty
 

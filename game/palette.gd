@@ -110,23 +110,36 @@ const SNOW_TOP_INSET := Color.WHITE
 
 # -- Sky gradients --
 
+## Each gradient is its stops top to bottom, as {"stop": how far down, 0 at
+## the top to 1 at the bottom, "color": the colour there}. Named keys rather
+## than an inner class because a `const` can't hold an object.
 const SKY_GRADIENTS := {
 	"sunrise":
 	[
-		[0.0, Color("#7E9CD3")],
-		[0.38, Color("#E7B3B4")],
-		[0.66, Color("#FFD9AE")],
-		[1.0, Color("#FFF1DC")]
+		{"stop": 0.0, "color": Color("#7E9CD3")},
+		{"stop": 0.38, "color": Color("#E7B3B4")},
+		{"stop": 0.66, "color": Color("#FFD9AE")},
+		{"stop": 1.0, "color": Color("#FFF1DC")},
 	],
-	"day": [[0.0, Color("#9FD3EE")], [0.42, Color("#CBE8F6")], [1.0, Color("#F3FAFD")]],
+	"day":
+	[
+		{"stop": 0.0, "color": Color("#9FD3EE")},
+		{"stop": 0.42, "color": Color("#CBE8F6")},
+		{"stop": 1.0, "color": Color("#F3FAFD")},
+	],
 	"sunset":
 	[
-		[0.0, Color("#48508F")],
-		[0.34, Color("#B96A8E")],
-		[0.62, Color("#F08A6B")],
-		[1.0, Color("#FFC98A")]
+		{"stop": 0.0, "color": Color("#48508F")},
+		{"stop": 0.34, "color": Color("#B96A8E")},
+		{"stop": 0.62, "color": Color("#F08A6B")},
+		{"stop": 1.0, "color": Color("#FFC98A")},
 	],
-	"night": [[0.0, Color("#0B1230")], [0.45, Color("#1C2A57")], [1.0, Color("#34467A")]],
+	"night":
+	[
+		{"stop": 0.0, "color": Color("#0B1230")},
+		{"stop": 0.45, "color": Color("#1C2A57")},
+		{"stop": 1.0, "color": Color("#34467A")},
+	],
 }
 const CLOUD_COLORS := {
 	"sunrise": Color("#FFE3DA"),
@@ -199,19 +212,54 @@ const ISLAND_COLORS := {
 
 # -- Trees --
 
+## Each season's tree as {"trunk": the trunk's colour, "canopy": the canopy
+## puffs' colours, empty where the tree is bare}.
 const TREES := {
-	"spring": [Color("#8A6248"), [Color("#F7B6CB"), Color("#FBD3E0"), Color("#F49AB8")]],
-	"summer": [Color("#7A5640"), [Color("#4E9A33"), Color("#6BB548"), Color("#3F8A2A")]],
-	"fall": [Color("#6E4E3A"), [Color("#E0782E"), Color("#F0A33C"), Color("#C8502A")]],
-	"winter": [Color("#6E5A4C"), []],
+	"spring":
+	{
+		"trunk": Color("#8A6248"),
+		"canopy": [Color("#F7B6CB"), Color("#FBD3E0"), Color("#F49AB8")],
+	},
+	"summer":
+	{
+		"trunk": Color("#7A5640"),
+		"canopy": [Color("#4E9A33"), Color("#6BB548"), Color("#3F8A2A")],
+	},
+	"fall":
+	{
+		"trunk": Color("#6E4E3A"),
+		"canopy": [Color("#E0782E"), Color("#F0A33C"), Color("#C8502A")],
+	},
+	"winter": {"trunk": Color("#6E5A4C"), "canopy": []},
 }
 
 # -- Sky backdrop --
 
+## Each time of day's sun as {"at": where it sits in the design's 390 × 844
+## frame, "radius": the disk's radius, "glow": the glow and the disk's
+## highlight, "deep": the disk and its rays}.
 const SUNS := {
-	"sunrise": [Vector2(52, 300), 36.0, Color("#FFD27A"), Color("#FFB86B")],
-	"day": [Vector2(300, 120), 30.0, Color("#FFE27A"), Color("#FFD24D")],
-	"sunset": [Vector2(290, 318), 42.0, Color("#FF9E5E"), Color("#FF7A45")],
+	"sunrise":
+	{
+		"at": Vector2(52, 300),
+		"radius": 36.0,
+		"glow": Color("#FFD27A"),
+		"deep": Color("#FFB86B"),
+	},
+	"day":
+	{
+		"at": Vector2(300, 120),
+		"radius": 30.0,
+		"glow": Color("#FFE27A"),
+		"deep": Color("#FFD24D"),
+	},
+	"sunset":
+	{
+		"at": Vector2(290, 318),
+		"radius": 42.0,
+		"glow": Color("#FF9E5E"),
+		"deep": Color("#FF7A45"),
+	},
 }
 const MOON := Color("#F4F1DE")
 const MOON_CRATER := Color("#DDD8BF")

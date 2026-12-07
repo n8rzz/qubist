@@ -29,60 +29,64 @@ static func can_place(grid, piece, origin: Vector3i) -> bool:
 
 ## Every origin where the piece can be placed, layer by layer from the floor.
 static func legal_positions(grid, piece) -> Array[Vector3i]:
-	return _scan(grid, piece, false)
+	var out: Array[Vector3i] = []
+	_scan(grid, piece, out)
+	return out
 
 
 static func has_any_legal(grid, piece) -> bool:
-	return not _scan(grid, piece, true).is_empty()
+	return _scan(grid, piece, null)
 
 
-## Legal origins in floor-up order. With `first_only`, stops at the first one.
+## Appends every legal origin to `out`, in floor-up order, and returns whether
+## there is at least one. Pass `out` as null to only ask the question: the scan
+## then stops at the first origin and allocates nothing (#375).
 ##
-## There are two ways round this: try every origin the piece's bounding box
-## can take, or try only the origins that put one of its cubes in a hole.
-## The second is far cheaper on a full tower, where the holes are few and
-## most pieces fit nowhere, and dearer on an empty one, where every cell is
-## a hole but only part of the grid can hold an origin. So count both and
-## take the smaller (#368). Either way the spots come out floor-up, so
-## callers that index into the result are unaffected.
-static func _scan(grid, piece, first_only: bool) -> Array[Vector3i]:
+## There are two ways round the grid: try every origin the piece's bounding
+## box can take, or try only the origins that put one of its cubes in a hole.
+## The second is far cheaper on a full tower, where the holes are few and most
+## pieces fit nowhere, and dearer on an empty one, where every cell is a hole
+## but only part of the grid can hold an origin. So count both and take the
+## smaller (#368). Either way the origins come out floor-up, so callers that
+## index into `out` are unaffected.
+static func _scan(grid, piece, out) -> bool:
 	var span := Vector3i(
 		grid.width - piece.size.x + 1, grid.depth - piece.size.y + 1, grid.height - piece.size.z + 1
 	)
 	if span.x < 1 or span.y < 1 or span.z < 1:
 		# The piece is bigger than the grid, so it fits nowhere.
-		return []
+		return false
 	# empty_count() is a running total, so this costs nothing; listing the
 	# holes does cost a pass over the grid, and is left until they are wanted.
-	var holes: int = grid.empty_count()
-	if holes < span.x * span.y * span.z:
-		return _scan_holes(grid, piece, span, first_only)
-	return _scan_origins(grid, piece, span, first_only)
+	if grid.empty_count() < span.x * span.y * span.z:
+		return _scan_holes(grid, piece, span, out)
+	return _scan_origins(grid, piece, span, out)
 
 
-## Tries every origin the piece's bounding box can take.
-static func _scan_origins(grid, piece, span: Vector3i, first_only: bool) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
+## `_scan` over every origin the piece's bounding box can take.
+static func _scan_origins(grid, piece, span: Vector3i, out) -> bool:
+	var found := false
 	for h in range(span.z):
 		for y in range(span.y):
 			for x in range(span.x):
 				var origin := Vector3i(x, y, h)
 				if can_place(grid, piece, origin):
+					if out == null:
+						return true
 					out.append(origin)
-					if first_only:
-						return out
-	return out
+					found = true
+	return found
 
 
-## Tries only the origins that land the piece's first cube in a hole.
+## `_scan` over only the origins that land the piece's first cube in a hole.
 ##
 ## Every cube of a placed piece sits in an empty cell, so a legal origin
 ## always puts that one cube in one of them: no spot is missed. Two holes
 ## never give the same origin, so none is tried twice. `Grid.empty_cells()`
 ## lists the holes floor-up, and taking the same offset off each of them
-## keeps that order, so the spots need no sorting.
-static func _scan_holes(grid, piece, span: Vector3i, first_only: bool) -> Array[Vector3i]:
-	var out: Array[Vector3i] = []
+## keeps that order, so the origins need no sorting.
+static func _scan_holes(grid, piece, span: Vector3i, out) -> bool:
+	var found := false
 	var anchor: Vector3i = piece.cells[0]
 	for hole: Vector3i in grid.empty_cells():
 		var origin := hole - anchor
@@ -96,10 +100,11 @@ static func _scan_holes(grid, piece, span: Vector3i, first_only: bool) -> Array[
 		):
 			continue
 		if can_place(grid, piece, origin):
+			if out == null:
+				return true
 			out.append(origin)
-			if first_only:
-				return out
-	return out
+			found = true
+	return found
 
 
 ## The cells of the line along `axis` that passes through `through`.

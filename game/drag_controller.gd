@@ -43,6 +43,10 @@ var prepared_starts := 0
 var _index := -1
 var _has_target := false
 var _target := Vector3i.ZERO
+## Where _find_snap() last landed, meaningful only when it returned true. A
+## field rather than part of a returned record because it runs on every
+## frame of a drag (#376).
+var _snap_origin := Vector3i.ZERO
 ## The dragged piece's legal origins (before `allowed_origins`) and their
 ## piece centers in world space, worked out once per drag: the grid can't
 ## change during a drag (#316). Usually prepare() worked them out before the
@@ -50,13 +54,19 @@ var _target := Vector3i.ZERO
 var _legal: Array[Vector3i] = []
 var _centers := PackedVector3Array()
 ## `_centers` projected into the tower viewport, and the camera state they
-## were projected with. Projected again only when that state changes.
+## were projected with, held field by field rather than as an array built
+## per frame to compare (#376). Projected again only when that state changes.
 var _points := PackedVector2Array()
-var _points_view: Array = []
+var _points_transform := Transform3D()
+var _points_projection := Projection()
+var _points_viewport := Vector2.ZERO
+## Whether `_points` belongs to an earlier piece, so a new drag projects its
+## own spots even when the camera hasn't moved since the last one.
+var _points_stale := true
 ## Spots worked out before the drag by prepare(), so its first frame doesn't
-## pay for the search (#355): piece to [origins, centers], as _spots()
-## returns them. Held by reference, never changed in place, so start() can
-## take them without a copy.
+## pay for the search (#355): piece to its Spots, as _spots() returns them.
+## Held by reference, never changed in place, so start() can take them
+## without a copy.
 var _ready_spots := {}
 ## The grid revision (Grid.revision) `_ready_spots` was worked out from. The
 ## whole lot is dropped as soon as the tower changes, since a search only
@@ -90,13 +100,8 @@ func update(finger: Vector2) -> void:
 	preview.position = lifted - preview.size * 0.5
 
 	var rect: Rect2 = host.viewport_box.get_global_rect()
-	var over_tower := rect.has_point(lifted)
-	var found := false
-	var origin := Vector3i.ZERO
-	if over_tower:
-		var snap: Array = _find_snap(lifted - rect.position)
-		found = snap[0]
-		origin = snap[1]
+	var found := rect.has_point(lifted) and _find_snap(lifted - rect.position)
+	var origin := _snap_origin if found else Vector3i.ZERO
 
 	if found != _has_target or origin != _target:
 		_has_target = found
@@ -133,7 +138,7 @@ func clear() -> void:
 	_legal = []
 	_centers = PackedVector3Array()
 	_points.clear()
-	_points_view = []
+	_points_stale = true
 	if host.drag_preview != null:
 		host.drag_preview.visible = false
 	if host.tower != null:
@@ -210,10 +215,21 @@ func _legal_positions(piece, count := PerfCounters.SNAP_SEARCHES) -> Array[Vecto
 	return legal
 
 
-## Where `piece` may go and each spot's piece center in world space, as
-## [Array[Vector3i], PackedVector3Array]. Neither is changed afterwards, so
-## a prepared pair can be handed straight to a drag.
-func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Array:
+## Where a piece may go and each spot's piece center in world space, the
+## two lined up by index. Named fields rather than a two-element array, so a
+## typo in an index is a compile error (#376).
+class Spots:
+	var origins: Array[Vector3i] = []
+	var centers := PackedVector3Array()
+
+	func _init(for_origins: Array[Vector3i], for_centers: PackedVector3Array) -> void:
+		origins = for_origins
+		centers = for_centers
+
+
+## Where `piece` may go and each spot's piece center. Neither field is
+## changed afterwards, so a prepared pair can be handed straight to a drag.
+func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Spots:
 	var legal := _legal_positions(piece, count)
 	# The search already knows whether the piece fits anywhere, so hand that
 	# to the memo and the game-over check won't ask again (#368).
@@ -222,58 +238,70 @@ func _spots(piece, count := PerfCounters.SNAP_SEARCHES) -> Array:
 	centers.resize(legal.size())
 	for i in range(legal.size()):
 		centers[i] = ViewMath.cells_center(piece.cells_at(legal[i]), host.config.grid_size)
-	return [legal, centers]
+	return Spots.new(legal, centers)
 
 
 ## Takes the spots for `piece` for the whole drag: prepare()'s, when it got
 ## to this piece and the tower hasn't changed since, or a fresh search. The
 ## screen points are projected on the first search.
 func _cache_snaps(piece) -> void:
-	var ready: Array = []
+	var ready: Spots = null
 	if _ready_revision == host.game.grid.revision:
-		ready = _ready_spots.get(piece, [])
-	if ready.is_empty():
+		ready = _ready_spots.get(piece)
+	if ready == null:
 		ready = _spots(piece)
 	else:
 		prepared_starts += 1
-	_legal = ready[0]
-	_centers = ready[1]
+	_legal = ready.origins
+	_centers = ready.centers
 	_points.clear()
-	_points_view = []
+	_points_stale = true
 
 
-## What the tower's projection depends on: the camera's transform (with the
-## shake offsets), its projection (zoom) and the viewport size. Changes while
-## the view turns, zooms or shakes.
-func _view_state() -> Array:
+## Whether what the tower's projection depends on has changed since the
+## points were projected, remembering what it is now either way: the
+## camera's transform (with the shake offsets), its projection (zoom) and
+## the viewport size. Changes while the view turns, zooms or shakes.
+func _view_moved() -> bool:
 	var tower = host.tower
 	var camera = tower.rig.camera
-	return [
-		camera.get_camera_transform(),
-		camera.get_camera_projection(),
-		tower.get_viewport().get_visible_rect().size,
-	]
+	var transform: Transform3D = camera.get_camera_transform()
+	var projection: Projection = camera.get_camera_projection()
+	var viewport: Vector2 = tower.get_viewport().get_visible_rect().size
+	var moved := (
+		transform != _points_transform
+		or projection != _points_projection
+		or viewport != _points_viewport
+	)
+	_points_transform = transform
+	_points_projection = projection
+	_points_viewport = viewport
+	return moved
 
 
 ## Projects the cached centers again if the camera moved since the last time.
 func _update_points() -> void:
-	var view := _view_state()
-	if view == _points_view and _points.size() == _centers.size():
+	var moved := _view_moved()
+	if not moved and not _points_stale and _points.size() == _centers.size():
 		return
-	_points_view = view
+	_points_stale = false
 	_points.resize(_centers.size())
 	for i in range(_centers.size()):
 		_points[i] = host.tower.project_point(_centers[i])
 	projections += 1
 
 
-## Nearest legal origin whose piece center projects within SNAP_RADIUS of
-## `point` (in the tower viewport). Returns [found: bool, origin: Vector3i].
-## Uses the spots cached in start().
-func _find_snap(point: Vector2) -> Array:
+## Snaps to the nearest legal origin whose piece center projects within
+## SNAP_RADIUS of `point` (in the tower viewport), from the spots cached in
+## start(). Returns whether there was one and, when there was, leaves it in
+## `_snap_origin`.
+##
+## The origin comes back in a field rather than a returned record because a
+## drag calls this on every frame, and a record would allocate on each of
+## them (#376).
+func _find_snap(point: Vector2) -> bool:
 	_update_points()
 	var best_distance := SNAP_RADIUS
-	var best := Vector3i.ZERO
 	var found := false
 	var count := 0
 	for i in range(_legal.size()):
@@ -283,7 +311,7 @@ func _find_snap(point: Vector2) -> Array:
 		var d: float = _points[i].distance_to(point)
 		if d < best_distance:
 			best_distance = d
-			best = _legal[i]
+			_snap_origin = _legal[i]
 			found = true
 	PerfCounters.set_value(PerfCounters.SNAP_ORIGINS, count)
-	return [found, best]
+	return found

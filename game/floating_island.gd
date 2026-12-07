@@ -377,14 +377,14 @@ func _add_tree() -> void:
 	add_child(_tree_pivot)
 	var u := 1.0 / TREE_UNITS
 	for key in SkyView.TREES:
-		var spec: Array = SkyView.TREES[key]
+		var spec: Dictionary = SkyView.TREES[key]
 		var tree := Node3D.new()
 		var trunk := CylinderMesh.new()
 		trunk.top_radius = 1.5 * u
 		trunk.bottom_radius = 3.5 * u
 		trunk.height = SkyView.TREE_TRUNK_HEIGHT * u
-		_tree_part(tree, trunk, Vector3(0, SkyView.TREE_TRUNK_HEIGHT * 0.5 * u, 0), spec[0])
-		var canopy: Array = spec[1]
+		_tree_part(tree, trunk, Vector3(0, SkyView.TREE_TRUNK_HEIGHT * 0.5 * u, 0), spec.trunk)
+		var canopy: Array = spec.canopy
 		if canopy.is_empty():
 			for branch in SkyView.TREE_BRANCHES:
 				var from := Vector3(branch[0].x, branch[0].y, 0) * u
@@ -393,7 +393,7 @@ func _add_tree() -> void:
 				stick.top_radius = 0.8 * u
 				stick.bottom_radius = 1.2 * u
 				stick.height = from.distance_to(to)
-				var part := _tree_part(tree, stick, (from + to) * 0.5, spec[0])
+				var part := _tree_part(tree, stick, (from + to) * 0.5, spec.trunk)
 				part.rotation.z = -Vector2(to.x - from.x, to.y - from.y).angle_to(Vector2.UP)
 			for lump in SkyView.TREE_SNOW_LUMPS:
 				var ball := SphereMesh.new()

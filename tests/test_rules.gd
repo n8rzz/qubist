@@ -257,14 +257,24 @@ func test_both_scans_agree_for_every_piece() -> void:
 					mismatched += 1
 				continue
 			pieces_seen += 1
-			var by_origin := Rules._scan_origins(g, piece, span, false)
-			var by_hole := Rules._scan_holes(g, piece, span, false)
+			var by_origin: Array[Vector3i] = []
+			var by_hole: Array[Vector3i] = []
+			var any_origin: bool = Rules._scan_origins(g, piece, span, by_origin)
+			var any_hole: bool = Rules._scan_holes(g, piece, span, by_hole)
 			var picked := Rules.legal_positions(g, piece)
 			if by_origin != by_hole or picked != by_origin:
 				mismatched += 1
 				continue
-			# has_any_legal must agree, and stop at the first spot.
-			if Rules.has_any_legal(g, piece) != (not by_origin.is_empty()):
+			# The question-only path (out == null) must agree with the list,
+			# in both scans and through has_any_legal.
+			var want: bool = not by_origin.is_empty()
+			if any_origin != want or any_hole != want:
+				mismatched += 1
+			elif Rules._scan_origins(g, piece, span, null) != want:
+				mismatched += 1
+			elif Rules._scan_holes(g, piece, span, null) != want:
+				mismatched += 1
+			elif Rules.has_any_legal(g, piece) != want:
 				mismatched += 1
 	check(pieces_seen > 0, "no piece was checked")
 	check_eq(mismatched, 0, "pieces where the two scans disagreed")

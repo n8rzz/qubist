@@ -6,7 +6,7 @@ There are five tools, from quickest to most realistic:
 
 | Tool | What it measures | Where |
 | --- | --- | --- |
-| `tools/benchmark.gd` | CPU time of the per-frame work: sky, weather and Home art drawing, the island, the SkyView helpers, the drag snap search, and the game screen's `_process` | Headless, on a desktop |
+| `tools/benchmark.gd` | CPU time of the per-frame work: sky, weather and Home art drawing, the island, the SkyView helpers, the drag snap search, the game screen's `_process`, and the frame a piece is dropped (the placement, the dealer and the save) | Headless, on a desktop |
 | Perf monitor (`game/perf_monitor.gd`) | Frame rate, frame, process and busy times, draw calls, the CPU and GPU render time of the screen and the tower, node counts, render memory and the main custom monitors, for each screen | Debug builds, on the device |
 | Custom monitors (`game/custom_monitors.gd`) | Game counters (cubes drawn, snap search, tower renders, sky and island rebuilds…), graphed live next to the engine's | Debug builds, in the editor's Debugger › Monitors |
 | Benchmark scene (`game/bench_run.gd`) | The perf monitor's numbers for a fixed, scripted worst case, the same on every run, plus a leak check, written to one JSON file per run | Debug builds, on the device or a desktop |
@@ -18,11 +18,17 @@ There are five tools, from quickest to most realistic:
 godot --headless --path . --script res://tools/benchmark.gd
 ```
 
-Options: `--frames=N` (frames per drawing case, default 120), `--calls=N` (calls per function case, default 2000), `--only=sky,home_art,island,sky_view,snap,deal,main` and `--csv=PATH`. A full run takes about a minute.
+Options: `--frames=N` (frames per drawing case, default 120), `--calls=N` (calls per function case, default 2000), `--only=sky,home_art,island,sky_view,snap,place,main`, `--fills=30,60,75` (the tower fills the `place` section runs at, as percentages) and `--csv=PATH`. A full run takes about a minute.
 
 Each row is one case. It shows how many times the case ran, and the average, 95th-percentile and worst time of one run in microseconds. Headless has no GPU, so this covers only the CPU side, and a desktop is several times faster than a phone. Only compare runs from the same machine, and close other heavy apps first. Look at the averages; a single worst time is often noise.
 
 To compare a change, run it on `main` and on your branch with `--csv`, then diff the two files.
+
+**The `place` section** (#369) covers the frame the player drops a piece, which nothing measured before — which is how the costs in #367 and #368 went unnoticed. It plays one scripted move on a tower of each fill in `--fills` and times, as its own case: `Game.place()` on a move that clears a line and on one that clears nothing, the line scan, the game-over check, `Dealer.deal()`, `Game.to_dict()`, `Config.signature()` and `SaveFile.write()`. Every row is named after the fill the tower reached, so `place 60% Dealer.deal` is one case at one fill.
+
+`Game.place()` is a move's whole core cost — it snapshots the game for the undo, clears the lines through the piece, and runs the game-over check — and the rows under it are those parts on their own. The cases that change the game are put back between calls, and the reset isn't timed.
+
+The towers are built cell by cell, lowest first in a column picked at random, as play stacks them, with a hole left now and then (a piece may overhang, and a clear leaves what was above it floating). No cell is kept if it fills a line, because **no tower with a full line in it can be reached in play**: the line clears the moment it fills. That caps a line-free tower at 10 of every 12 cells — each line of 6 needs an empty, so each 6×6 layer needs 6 — and this stacker reaches about 77%. Ask `--fills` for more and it fills the rest without the rule and says so in the output: those rows are a stress case, not a state the game can be in.
 
 ## 2. Perf monitor (on the device)
 
@@ -214,6 +220,42 @@ After #314 (sky parts drawn once, then moved and faded), same Mac, 2026-11-29, b
 | Sky weather, per view | 50–280 | 40–210 (snow the most) |
 | Sky weather, crossfade | ~535 | ~235 |
 
+### Placement path (the drop frame)
+
+Same Mac, Godot 4.7.2, `--only=place` with the default options, 2026-12-06 at `03fe5db`. Averages in microseconds, of two runs on the same machine; where the two differed by more than a tenth, the range is given. This is the first baseline for this path (#369).
+
+| Case | 30% full | 60% full | 75% full |
+| --- | ---: | ---: | ---: |
+| `Game.place()`, the move clears a line | 146 | 147 | 158 |
+| `Game.place()`, the move clears nothing | 357–381 | 699 | 809 |
+| `Rules.full_lines_through()` on the move's cells | 38–42 | 46 | 43 |
+| `Rules.has_any_legal()`, per piece over all 81 | 190 | 466–495 | 602 |
+| `Rules.has_any_legal()`, whole tray of 3, no early exit | 740 | 1451–1543 | 1783 |
+| `Game.check_game_over()`, stops at the first piece that fits | 35–40 | 36 | 35–38 |
+| `Dealer.deal()` | 247–259 | 520 | 782–923 |
+| `Game.to_dict()` | 9–10 | 11 | 10 |
+| `Config.signature()` | 0.3 | 0.2 | 0.3 |
+| `SaveFile.write()` | 709–936 | 641–736 | 714 |
+
+What the rows say:
+
+- **The placement itself is flat and cheap.** `Game.place()` on a clearing move is ~150 µs at every fill: the grid writes, the line scan (~40 µs) and the undo snapshot (~10 µs) don't care how full the tower is.
+- **What grows with the tower is the searching.** `Dealer.deal()` triples from 30% to 75% full, and a whole-tray `has_any_legal()` scan — what the game-over check costs on the frame the game ends — goes 0.7 → 1.8 ms. Both are #368's target.
+- **The move that clears nothing costs 2–5× the one that clears a line**, and the whole difference is the game-over check that follows it: timed on its own, that check is 43 µs after the clearing move against 297 µs after the quiet one at 30% full, and 40 against 738 µs at 75%. A clear frees six cells, so the check finds its first legal spot sooner. `check_game_over()`'s own row is cheap for the same reason — it stops at the first piece that fits, which on any tower but the fullest is the first one it asks.
+- **`Config.signature()` is no longer in the picture.** It is 0.2–0.3 µs since #367 cached it, and `Game.to_dict()` ~10 µs with it. #367 measured 889 µs for the signature and 960 µs for a `to_dict()` that paid it, twice per placement.
+- **The save is the dearest single thing on the frame**, at ~0.7 ms for `SaveFile.write()` — JSON for 432 cells, a temporary file and a rename. A 75%-full drop frame that also refills the tray comes to about 1.7 ms of core CPU on this desktop, against a 16.7 ms budget; the phone is several times slower.
+
+**Stress fills.** `--fills=85,92` asks for towers fuller than play can reach, so the stacker leaves full lines in and says so in the output. They are kept here because this is where #368's figures came from, and they line up:
+
+| Case | 85% full | 92% full | #368 |
+| --- | ---: | ---: | --- |
+| `Dealer.deal()` | 2488 | 5998 | 2.5 ms at 85%, 6.3 ms at 92% |
+| `Rules.has_any_legal()`, per piece over all 81 | 756 | 796 | 661 µs at 85% |
+| `Rules.has_any_legal()`, whole tray of 3 | 1781 | 1696 | 2.7 ms for the 3-piece game-over check at 85% |
+| `Game.place()`, the move clears a line | 147 | 159 | — |
+
+No `clears nothing` row: on towers that full, every move the tray can make clears a line, and the section leaves the case out and says so.
+
 ### Desktop perf monitor (debug, windowed)
 
 Same Mac, spring day:
@@ -361,82 +403,102 @@ The Device table above has no row for this yet.
 `Dealer.deal()` rerolls up to six trays and asks `Rules.has_any_legal()` about
 up to three pieces each time; `Game.check_game_over()` then asks about the
 whole tray again. Both get dearer as the tower fills, which is when they run
-most. Two changes, measured separately because the first did not do what the
-issue expected.
+most. Two changes, kept apart here because the first did not do what the issue
+expected of it.
 
 **1. A fit memo per grid revision.** `core/fit_memo.gd` remembers whether a
 piece fits, keyed on `Grid.revision` and dropped whole when the tower moves
 on. `Game` owns one, `Dealer.deal()` takes it, `check_game_over()` goes
 through it, and `DragController._spots()` hands over what its idle-frame
-search already found (#355), so the game-over check does not repeat it.
+search already found (#355).
 
-This did **not** make `deal()` much cheaper on its own: within one deal the
-dealer draws 18 pieces from a bag of 81, so the same piece rarely comes up
-twice. What it did remove is the repetition *between* the deal and the
-game-over check that follows it on the same tower, which is most of a refill
-frame.
+On its own this barely touched `deal()`. The issue's premise was that rerolls
+re-test the same pieces, but one deal draws 18 pieces from a bag of 81, so the
+same piece rarely comes up twice. What the memo removed is the repetition
+*between* the deal and the game-over check that follows it on the same tower.
 
 **2. A hole-driven scan.** `Rules._scan()` now has two ways round the grid and
 takes whichever has fewer candidates: `_scan_origins()`, every origin the
 piece's bounding box can take, or `_scan_holes()`, only the origins that land
 the piece's first cube in an empty cell. Every cube of a placed piece sits in
 a hole, so a legal origin always puts that one cube in one of them and no spot
-is missed; distinct holes give distinct origins, so none is tried twice.
+is missed; two holes never give the same origin, so none is tried twice.
 `Grid.empty_cells()` lists the holes floor-up and taking the same offset off
-each of them keeps that order, so the spots still come out floor-up without
-sorting — which `DragController` and `main.autoplay_one_move` both rely on.
-`Grid.filled_count()` became a running total and `Grid.empty_cells()` is
-cached per revision, so choosing between the two costs nothing.
+each of them keeps that order, so the origins still come out floor-up without
+sorting, which `DragController` and `main.autoplay_one_move` both rely on.
 
 This is what made a *failed* search cheap, and on a full tower most pieces
 fail.
 
-**Per piece, old scan against new, interleaved in one process** (so the two
-share a machine and a run), 6×6×12 tower, 30 calls per piece per fill level:
+**Per piece, `main`'s scan against the new one**, interleaved in one process so
+the two share a machine and a run (6x6x12 tower, 30 calls per piece per level):
 
-| Fill | `legal_positions` before | after | `has_any_legal` before | after |
+| Fill | `legal_positions` on `main` | new | `has_any_legal` on `main` | new |
 | ---: | ---: | ---: | ---: | ---: |
-| 0% | 2855 µs | 2867 µs | 9.3 µs | 11.2 µs |
-| 26% | 1862 µs | 1844 µs | 25.0 µs | 26.5 µs |
-| 57% | 1262 µs | 871 µs | 79.8 µs | 60.3 µs |
-| 86% | 942 µs | 260 µs | 549 µs | 159 µs |
-| 92% | 882 µs | 137 µs | 828 µs | 130 µs |
-| 100% | 807 µs | 2.6 µs | 801 µs | 2.6 µs |
+| 0% | 3099 us | 3082 us | 10.9 us | 11.9 us |
+| 26% | 2128 us | 2084 us | 29.2 us | 30.7 us |
+| 57% | 1486 us | 1027 us | 94.7 us | 70.2 us |
+| 86% | 1020 us | 303 us | 610 us | 175 us |
+| 92% | 952 us | 148 us | 906 us | 141 us |
+| 100% | 885 us | 3.0 us | 897 us | 2.6 us |
 
-**The refill frame**, from the benchmark's new `deal` section
-(`--only=deal --calls=20000`, 200 runs per case), on a 92%-full tower:
+**The placement frame**, from the `place` section (#369) run on `main` and on
+this change (`--only=place --fills=85,92 --calls=4000`, and the default fills
+for the lower rows), same machine:
 
-| | `deal()` | refill (`deal()` + game-over check) |
+| Case | `main` | this change |
 | --- | ---: | ---: |
-| before both changes | 3085 µs | 3984 µs |
-| memo only | 2656 µs | 2731 µs |
-| memo and hole scan | 693 µs | 697 µs |
+| 60% `Rules.has_any_legal` (all pieces) | 542 us | 250 us |
+| 60% `Rules.has_any_legal` (tray of 3) | 1811 us | 821 us |
+| 60% `Dealer.deal` | 614 us | 292 us |
+| 60% `Game.place` (nothing clears) | 736 us | 512 us |
+| 75% `Rules.has_any_legal` (all pieces) | 641 us | 245 us |
+| 75% `Dealer.deal` | 782 us | 381 us |
+| 75% `Game.place` (nothing clears) | 922 us | 427 us |
+| 85% `Rules.has_any_legal` (tray of 3) | 2068 us | 627 us |
+| 85% `Dealer.deal` | 2377 us | 726 us |
+| 92% `Rules.has_any_legal` (all pieces) | 819 us | 138 us |
+| 92% `Rules.has_any_legal` (tray of 3) | 1941 us | 334 us |
+| 92% **`Dealer.deal`** | **6232 us** | **1092 us** |
 
-So the refill frame is about a fifth of what it was, and `deal()` about a
-quarter. The memo alone accounts for little of that; the scan is what moved
-it.
+`Dealer.deal()` on a 92%-full tower is the figure #368 opened with, and `main`
+measures at 6232 us here against the issue's 6.3 ms, so the baseline
+reproduces. It is now about a fifth of that.
 
-**The cost.** `has_any_legal()` is about 2 µs slower on a near-empty tower
-(9.3 → 11.2 µs): the branch decision and one extra static call, on the path
-where the old scan already found a spot at its first origin. A deal makes at
-most 18 such calls, so under ~35 µs on an early-game frame, which is not a
-tense one.
+**What got slower.** Three things, all small and all measured:
 
-**Caveats.** The 85% and 92% towers are built, not played — filled from the
-floor up with 12% of cells skipped for an uneven surface — because a random
-player tops out near half full, well short of the late game this is about. The
-benchmark's `snap` rows moved between runs (empty 2896 → 2994 µs, mid-game
-2102 → 2417 µs), but that section's worst times carry 60–80 ms outliers and it
-cannot resolve a 1–2% difference; the interleaved comparison above says the
-drag search is unchanged at those fills, and by construction an empty tower
-always takes the old `_scan_origins()` path.
+- `Game.place` with a line clear costs 18-42 us more at every fill (85%:
+  176 -> 205 us; 60%: 175 -> 217 us). A clear moves the revision, and the
+  game-over check that follows it then pays to list the holes - about 27-42 us
+  at these fills - for a single question it cannot amortise. Listing the holes
+  walks the flat `_cells` index rather than calling `_index()` per cell, which
+  brought that pass down from ~145 us to ~30 us; what is left is the honest
+  cost of the first search after a change.
+- `has_any_legal()` is about 1 us slower on a near-empty tower (10.9 -> 11.9
+  us): the branch decision, on the path where the old scan already found a spot
+  at its first origin. An empty tower always takes `_scan_origins()`, so the
+  drag search there is `main`'s code by construction.
+- At 30% fill the whole section is within noise of `main` and slightly worse on
+  some rows (`Dealer.deal` 227 -> 263 us): the tower has 318 holes against
+  bounding boxes of up to 432 origins, so the two scans are close and the
+  switch is paying for little.
 
-**Correctness.** The new scan was checked against the old one over 5022
-piece/tower pairs — all 81 expanded pieces across 62 towers (empty, full, 24
+**One measurement to distrust.** `Game.check_game_over (first fit)` reads 36-40
+us on `main` and 1.4 us here, which is not a 25x win: the case calls it
+repeatedly without moving the revision, so every call after the first is a memo
+hit. The `Rules.has_any_legal` rows above are the ones that measure the work.
+
+**Caveats.** The `place` section's towers are built by `place_board()`, not
+played. A random player tops out near half full, well short of the late game
+these numbers are about.
+
+**Correctness.** The new scan was checked against `main`'s over 5022
+piece/tower pairs - all 81 expanded pieces across 62 towers (empty, full, 24
 random densities, floor-only, top-only, one column, checkerboard, 24
-one-hole-at-a-time towers, and grids smaller than some pieces) — comparing the
-spots, their order, `has_any_legal()`, both branches against each other, and
-`first_only`. No mismatches. `tests/test_rules.gd` keeps the invariant as
+one-hole-at-a-time towers, and grids smaller than some pieces) - comparing the
+origins, their order, the boolean answer, both branches against each other, and
+the `out == null` question-only path of each. No mismatches.
+`tests/test_rules.gd` keeps the invariant as
 `test_both_scans_agree_for_every_piece`, and
 `test_legal_positions_run_from_the_floor_up_on_a_full_tower` covers the hole
 branch's order: the older order test leaves 431 holes and so only ever
@@ -445,7 +507,7 @@ exercised `_scan_origins()`.
 This closes out the first bullet of #368. It also makes #377 (dropping the
 per-origin allocation in `can_place()`) not worth doing: on a full tower
 `can_place()` now runs about 35 times per search instead of about 400, so its
-20–36% per-call saving applies to a far smaller base than when it was measured.
+20-36% per-call saving applies to a far smaller base than when it was measured.
 
 ### MP3 vs Ogg Vorbis music decode (#320, 2026-11-29)
 

@@ -216,15 +216,42 @@ static func describe(report: Dictionary) -> PackedStringArray:
 	return lines
 
 
-## Every COMPARE_METRICS value of every phase in both `a` and `b`, as
-## [{"phase", "metric", "a", "b", "change", "worse"}]. "change" is the share
-## b moved from a (0.1 is 10% up); "worse" is true when that is a move in
-## the bad direction past `worse_share`.
-static func compare(a: Dictionary, b: Dictionary, worse_share := WORSE_SHARE) -> Array:
+## One metric of one phase in two reports.
+class Row:
+	var phase: String
+	var metric: String
+	## The baseline report's value.
+	var a: float
+	## The changed report's value.
+	var b: float
+	## The share `b` moved from `a`: 0.1 is 10% up.
+	var change: float
+	## Whether `change` is a move in the bad direction past the threshold.
+	var worse: bool
+
+	func _init(
+		for_phase: String,
+		for_metric: String,
+		for_a: float,
+		for_b: float,
+		for_change: float,
+		for_worse: bool
+	) -> void:
+		phase = for_phase
+		metric = for_metric
+		a = for_a
+		b = for_b
+		change = for_change
+		worse = for_worse
+
+
+## Every COMPARE_METRICS value of every phase in both `a` and `b`, one Row
+## each.
+static func compare(a: Dictionary, b: Dictionary, worse_share := WORSE_SHARE) -> Array[Row]:
 	var b_phases := {}
 	for phase in b.get("phases", []):
 		b_phases[phase.name] = phase
-	var out: Array = []
+	var out: Array[Row] = []
 	for phase in a.get("phases", []):
 		if not b_phases.has(phase.name):
 			continue
@@ -241,24 +268,12 @@ static func compare(a: Dictionary, b: Dictionary, worse_share := WORSE_SHARE) ->
 			elif not is_zero_approx(vb):
 				change = 1.0 if vb > 0.0 else -1.0
 			var worse: bool = change * COMPARE_METRICS[metric] < -worse_share
-			(
-				out
-				. append(
-					{
-						"phase": phase.name,
-						"metric": metric,
-						"a": va,
-						"b": vb,
-						"change": change,
-						"worse": worse,
-					}
-				)
-			)
+			out.append(Row.new(phase.name, metric, va, vb, change, worse))
 	return out
 
 
 ## Console lines for compare()'s rows.
-static func describe_compare(rows: Array) -> PackedStringArray:
+static func describe_compare(rows: Array[Row]) -> PackedStringArray:
 	var lines := PackedStringArray()
 	lines.append("%-11s %-15s %10s %10s %8s" % ["phase", "metric", "a", "b", "change"])
 	for row in rows:

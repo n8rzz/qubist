@@ -69,6 +69,24 @@ func test_changes_ask_for_a_render() -> void:
 	_free_view(view)
 
 
+## set_night() fades every line material it handed out from its own day
+## colour to its own night one (#253), each pair kept in a NightLine (#376).
+func test_night_lines_fade_between_their_own_two_colours() -> void:
+	var view := TowerView.new()
+	var guide := view._night_lines_material(view.GUIDE_COLOR, view.GUIDE_NIGHT_COLOR)
+	var tick := view._night_lines_material(view.TICK_COLOR, view.TICK_NIGHT_COLOR)
+	check(guide.albedo_color.is_equal_approx(view.GUIDE_COLOR), "by day, the day colour")
+	view.set_night(1.0)
+	check(guide.albedo_color.is_equal_approx(view.GUIDE_NIGHT_COLOR), "at night, the night one")
+	check(tick.albedo_color.is_equal_approx(view.TICK_NIGHT_COLOR), "each keeps its own pair")
+	view.set_night(0.5)
+	check(
+		guide.albedo_color.is_equal_approx(view.GUIDE_COLOR.lerp(view.GUIDE_NIGHT_COLOR, 0.5)),
+		"halfway, halfway between"
+	)
+	_free_view(view)
+
+
 func test_idle_refresh_is_a_slow_safety_net() -> void:
 	var view := TowerView.new()
 	view.should_render(false, 0.0)
@@ -98,6 +116,33 @@ func test_camera_moves_ask_for_a_render() -> void:
 	check(view.should_render(false, 0.01), "a shake draws")
 	view.rig.free()
 	_free_view(view)
+
+
+## The dirty checks that follow the camera — this one and the axis labels'
+## (#319) — read the rig into one record rather than build an array of the
+## same fields to compare every frame (#376).
+func test_camera_view_reads_a_rig_in_place() -> void:
+	var seen := TowerRender.CameraView.new()
+	check(not seen.take(null), "no rig at all reads as no move")
+	var rig := CameraRig.new()
+	check(seen.take(rig), "the first read counts as a move")
+	check(not seen.take(rig), "the same view does not")
+	rig.rotation.y += 0.1
+	check(seen.take(rig), "a turn")
+	rig.position.y += 1.0
+	check(seen.take(rig), "a height")
+	rig.camera.position.z += 1.0
+	check(seen.take(rig), "the camera pulling back")
+	rig.camera.size += 1.0
+	check(seen.take(rig), "a zoom")
+	rig.camera.h_offset = 0.2
+	check(seen.take(rig), "a shake sideways")
+	rig.camera.v_offset = 0.3
+	check(seen.take(rig), "a shake up")
+	check(not seen.take(rig), "and then it holds still")
+	check(seen.take(null), "the rig going away")
+	check(not seen.take(null), "and staying away")
+	rig.free()
 
 
 func test_sun_turns_only_when_the_view_yaw_changes() -> void:

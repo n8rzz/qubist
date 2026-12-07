@@ -73,9 +73,15 @@ const GLINT_SECONDS := 2.6
 
 ## Cells to draw, as core Vector3i(x, y, h) with h in .z.
 var cells: Array = []
-## The sky as the art was last drawn for (see sky_key), so a still sky
-## skips the redraw (#319).
-var _drawn_sky: Array = []
+## The sky as the art was last drawn for, so a still sky skips the redraw
+## (#319): the animation clock (the sway and glint; it stops under Reduce
+## Motion), the view shown and how far a crossfade to it has got. Kept as
+## fields and compared one by one, rather than built into an array to
+## compare every frame (#376). The version starts before SkyView's, so the
+## first follow_sky() always redraws.
+var _drawn_seconds := 0.0
+var _drawn_version := -1
+var _drawn_blend := 0.0
 
 
 func _init() -> void:
@@ -98,19 +104,16 @@ func follow_sky() -> bool:
 	var tint := SkyView.tint()
 	if self_modulate != tint:
 		self_modulate = tint
-	var sky := sky_key()
-	if sky == _drawn_sky:
+	var seconds := SkyView.seconds()
+	var version := SkyView.version
+	var blend := SkyView.blend()
+	if seconds == _drawn_seconds and version == _drawn_version and blend == _drawn_blend:
 		return false
-	_drawn_sky = sky
+	_drawn_seconds = seconds
+	_drawn_version = version
+	_drawn_blend = blend
 	queue_redraw()
 	return true
-
-
-## What the island's look depends on in the sky: the animation clock (the
-## sway and glint; it stops under Reduce Motion), the view shown and how far
-## a crossfade to it has got.
-static func sky_key() -> Array:
-	return [SkyView.seconds(), SkyView.version, SkyView.blend()]
 
 
 func set_cells(next: Array) -> void:
@@ -307,9 +310,9 @@ func draw_tree() -> void:
 		return base + Vector2(offset.x, -offset.y).rotated(turn)
 	for layer in SkyView.layers():
 		var a: float = layer.weight
-		var tree: Array = SkyView.TREES[layer.season]
-		var trunk: Color = tree[0]
-		var canopy: Array = tree[1]
+		var tree: Dictionary = SkyView.TREES[layer.season]
+		var trunk: Color = tree.trunk
+		var canopy: Array = tree.canopy
 		draw_colored_polygon(
 			DrawUtil.ellipse(base + Vector2(0, 2), Vector2(16, 5), ELLIPSE_SEGMENTS),
 			Color(TREE_SHADOW, TREE_SHADOW.a * a)

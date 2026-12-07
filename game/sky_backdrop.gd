@@ -288,7 +288,7 @@ func refresh() -> void:
 	for c in CLOUDS.size():
 		_show(_clouds[c], true)
 		_clouds[c].position = cloud_shift(c, _seconds, _width)
-	var santa: bool = SkyView.christmas and santa_at(_seconds, _width)[2]
+	var santa: bool = SkyView.christmas and santa_at(_seconds, _width).crossing
 	_show(_santa, santa)
 	if santa:
 		_santa.queue_redraw()
@@ -343,7 +343,7 @@ func _update_slot(s: int, layer: SkyView.Layer, k: float) -> void:
 	_show(back.sun_disk, sun)
 	_show(back.sun_rays, sun and _slot_time[s] == "day")
 	if sun:
-		var at: Vector2 = SUNS[_slot_time[s]][0]
+		var at: Vector2 = SUNS[_slot_time[s]].at
 		var pulse := 0.5 - 0.5 * cos(TAU * seconds / 5.0)
 		var bob := SUN_BOB * cos(TAU * seconds / SUN_BOB_PERIOD)
 		var glow_center := Vector2(at.x * k, at.y)
@@ -435,9 +435,23 @@ func sky_color(y: float) -> Color:
 	return SkyView.sky_color(y / maxf(size.y, 1.0))
 
 
-## Where Santa's sleigh is, `seconds` in, on a backdrop `width` points
-## wide, as [position, tilt in radians, whether he's crossing now].
-static func santa_at(seconds: float, width: float) -> Array:
+## Where Santa's sleigh is at a moment.
+class Santa:
+	## Where the sleigh is, in the backdrop's own points.
+	var position: Vector2
+	## How far the team is nosed up or down, in radians.
+	var tilt: float
+	## Whether he's crossing the sky now, rather than away between visits.
+	var crossing: bool
+
+	func _init(for_position: Vector2, for_tilt: float, for_crossing: bool) -> void:
+		position = for_position
+		tilt = for_tilt
+		crossing = for_crossing
+
+
+## Where Santa's sleigh is, `seconds` in, on a backdrop `width` points wide.
+static func santa_at(seconds: float, width: float) -> Santa:
 	var t := fposmod(seconds + SANTA_CROSSING_SECONDS * 0.5, SANTA_EVERY_SECONDS)
 	var p := t / SANTA_CROSSING_SECONDS
 	var crossing := p <= 1.0
@@ -448,7 +462,7 @@ static func santa_at(seconds: float, width: float) -> Array:
 	# The arc's slope, so the team noses up as it climbs and down as it falls.
 	var dy := (SANTA_HIGH - SANTA_LOW) * PI * cos(PI * p)
 	var dx := (SANTA_TO - SANTA_FROM) * k
-	return [Vector2(x, y), atan2(dy, dx) * 0.6, crossing]
+	return Santa.new(Vector2(x, y), atan2(dy, dx) * 0.6, crossing)
 
 
 # --- Painters: each draws one part around its own origin, at full opacity ---
@@ -460,13 +474,13 @@ func _paint_star(c: CanvasItem, i: int) -> void:
 
 ## The sun's glow at its smallest; the part pulses and fades it.
 func _paint_sun_glow(c: CanvasItem, s: int) -> void:
-	var sun: Array = SUNS[_slot_time[s]]
-	DrawUtil.glow(c, Vector2.ZERO, sun[1] * 2.2, Color(sun[2], 1.0))
+	var sun: Dictionary = SUNS[_slot_time[s]]
+	DrawUtil.glow(c, Vector2.ZERO, sun.radius * 2.2, Color(sun.glow, 1.0))
 
 
 ## The day sun's rays; the part turns them.
 func _paint_sun_rays(c: CanvasItem, s: int) -> void:
-	var deep := Color(SUNS[_slot_time[s]][3], 1.0)
+	var deep := Color(SUNS[_slot_time[s]].deep, 1.0)
 	for i in 12:
 		var dir := Vector2.UP.rotated(i * TAU / 12.0)
 		c.draw_line(dir * 40.0, dir * 52.0, deep, 4.0, true)
@@ -475,11 +489,11 @@ func _paint_sun_rays(c: CanvasItem, s: int) -> void:
 
 
 func _paint_sun_disk(c: CanvasItem, s: int) -> void:
-	var sun: Array = SUNS[_slot_time[s]]
-	var radius: float = sun[1]
-	c.draw_circle(Vector2.ZERO, radius, Color(sun[3], 1.0), true, -1.0, true)
+	var sun: Dictionary = SUNS[_slot_time[s]]
+	var radius: float = sun.radius
+	c.draw_circle(Vector2.ZERO, radius, Color(sun.deep, 1.0), true, -1.0, true)
 	c.draw_circle(
-		-Vector2(radius, radius) * 0.18, radius * 0.72, Color(sun[2], 0.85), true, -1.0, true
+		-Vector2(radius, radius) * 0.18, radius * 0.72, Color(sun.glow, 0.85), true, -1.0, true
 	)
 
 
@@ -584,7 +598,7 @@ func _paint_santa(c: CanvasItem) -> void:
 	var light := Color.WHITE.lerp(SkyView.tint(), 0.7)
 
 	for j in range(SPARKLES, 0, -1):
-		var behind: Vector2 = santa_at(seconds - j * SPARKLE_GAP_SECONDS, _width)[0]
+		var behind := santa_at(seconds - j * SPARKLE_GAP_SECONDS, _width).position
 		var twinkle := 0.6 + 0.4 * sin(TAU * (seconds * 3.0 + DrawUtil.rand(j, 7)))
 		var fade := (1.0 - float(j) / (SPARKLES + 1)) * twinkle
 		var jitter := Vector2(DrawUtil.rand(j, 8) - 0.5, DrawUtil.rand(j, 9) - 0.5) * 8.0
@@ -597,7 +611,7 @@ func _paint_santa(c: CanvasItem) -> void:
 			true
 		)
 
-	c.draw_set_transform(at[0], at[1], Vector2.ONE * SANTA_SCALE)
+	c.draw_set_transform(at.position, at.tilt, Vector2.ONE * SANTA_SCALE)
 	var gallop := TAU * seconds / 0.7
 
 	# Reins from the sleigh's front to the lead reindeer.
