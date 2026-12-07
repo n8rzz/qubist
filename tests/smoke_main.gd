@@ -24,6 +24,7 @@ const IdleLabelsCheck := preload("res://tests/support/idle_labels_check.gd")
 const NodeCountCheck := preload("res://tests/support/node_count_check.gd")
 const TowerRenderCheck := preload("res://tests/support/tower_render_check.gd")
 const BlockArt := preload("res://game/block_art.gd")
+const Palette := preload("res://game/palette.gd")
 const TowerEffect := preload("res://game/tower_effect.gd")
 const TowerCrumble := preload("res://game/tower_crumble.gd")
 
@@ -989,18 +990,18 @@ func _check_night_lines() -> void:
 	var was: Array = [SkyView.season, SkyView.time_of_day]
 	SkyView.show("fall", "night", true)
 	main.update_sky(0.0)
-	if not tower.guide_color().is_equal_approx(tower.GUIDE_NIGHT_COLOR):
+	if not tower.guide_color().is_equal_approx(Palette.GUIDE_NIGHT_COLOR):
 		failures.append(
 			(
 				"bounding box at night is %s, expected %s"
-				% [tower.guide_color(), tower.GUIDE_NIGHT_COLOR]
+				% [tower.guide_color(), Palette.GUIDE_NIGHT_COLOR]
 			)
 		)
 	SkyView.show("fall", "day", true)
 	main.update_sky(0.0)
-	if not tower.guide_color().is_equal_approx(tower.GUIDE_COLOR):
+	if not tower.guide_color().is_equal_approx(Palette.GUIDE_COLOR):
 		failures.append(
-			"bounding box by day is %s, expected %s" % [tower.guide_color(), tower.GUIDE_COLOR]
+			"bounding box by day is %s, expected %s" % [tower.guide_color(), Palette.GUIDE_COLOR]
 		)
 	SkyView.show(was[0], was[1], true)
 	main.update_sky(0.0)

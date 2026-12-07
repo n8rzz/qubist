@@ -6,6 +6,7 @@ extends "res://tests/q_test.gd"
 const TowerView := preload("res://game/tower_view.gd")
 const CameraRig := preload("res://game/camera_rig.gd")
 const FloatingIsland := preload("res://game/floating_island.gd")
+const Palette := preload("res://game/palette.gd")
 const TowerRender := preload("res://game/tower_render.gd")
 
 
@@ -73,15 +74,17 @@ func test_changes_ask_for_a_render() -> void:
 ## colour to its own night one (#253), each pair kept in a NightLine (#376).
 func test_night_lines_fade_between_their_own_two_colours() -> void:
 	var view := TowerView.new()
-	var guide := view._night_lines_material(view.GUIDE_COLOR, view.GUIDE_NIGHT_COLOR)
+	var guide := view._night_lines_material(Palette.GUIDE_COLOR, Palette.GUIDE_NIGHT_COLOR)
 	var tick := view._night_lines_material(view.TICK_COLOR, view.TICK_NIGHT_COLOR)
-	check(guide.albedo_color.is_equal_approx(view.GUIDE_COLOR), "by day, the day colour")
+	check(guide.albedo_color.is_equal_approx(Palette.GUIDE_COLOR), "by day, the day colour")
 	view.set_night(1.0)
-	check(guide.albedo_color.is_equal_approx(view.GUIDE_NIGHT_COLOR), "at night, the night one")
+	check(guide.albedo_color.is_equal_approx(Palette.GUIDE_NIGHT_COLOR), "at night, the night one")
 	check(tick.albedo_color.is_equal_approx(view.TICK_NIGHT_COLOR), "each keeps its own pair")
 	view.set_night(0.5)
 	check(
-		guide.albedo_color.is_equal_approx(view.GUIDE_COLOR.lerp(view.GUIDE_NIGHT_COLOR, 0.5)),
+		guide.albedo_color.is_equal_approx(
+			Palette.GUIDE_COLOR.lerp(Palette.GUIDE_NIGHT_COLOR, 0.5)
+		),
 		"halfway, halfway between"
 	)
 	_free_view(view)

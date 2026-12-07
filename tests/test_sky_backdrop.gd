@@ -4,6 +4,7 @@ const SkyBackdrop := preload("res://game/sky_backdrop.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const DrawUtil := preload("res://game/draw_util.gd")
 const SkyClock := preload("res://core/sky_clock.gd")
+const Palette := preload("res://game/palette.gd")
 
 ## #356: every part is built once in _init() and kept for the life of the
 ## screen, so a backdrop's child count is fixed. tests/smoke_main.gd's node
@@ -222,7 +223,7 @@ func test_glows_fade_as_before() -> void:
 	var pulse := 0.0
 	check(is_equal_approx(glow.modulate.a, 0.7 * (0.55 + 0.35 * pulse)), "sun glow strength")
 	check(glow.scale.is_equal_approx(Vector2.ONE * (1.0 + 0.08 * pulse)), "sun glow size")
-	var sun: Dictionary = SkyBackdrop.SUNS["day"]
+	var sun: Dictionary = Palette.SUNS["day"]
 	check_eq(sun.keys(), ["at", "radius", "glow", "deep"], "the sun names its fields")
 	check(glow.position.is_equal_approx(sun.at), "sun glow sits on the sun")
 	var disk: Node2D = backdrop._back[0].sun_disk

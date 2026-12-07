@@ -20,8 +20,6 @@ const LAND_SECONDS := 0.1
 
 ## Delay between a cube and its neighbour one step further from the piece.
 const RIPPLE_STEP_SECONDS := 0.025
-const FLASH_COLOR := Palette.FLASH_COLOR
-const FLASH_EDGE_COLOR := Palette.FLASH_EDGE_COLOR
 ## Under Reduce Motion (#116) cleared cubes light up, hold, then fade.
 const STILL_FLASH_SECONDS := 0.15
 const STILL_FADE_SECONDS := 0.35
@@ -82,9 +80,9 @@ func setup(size: Vector3i, p_rig: CameraRig, stone: ShaderMaterial) -> void:
 
 ## A cube shader whose cleared cubes light up as they crack.
 func _flash_material(shader: Shader) -> ShaderMaterial:
-	var m := BlockArt.block_material(shader, BlockArt.BLOCK_COLOR, BlockArt.EDGE_COLOR)
-	m.set_shader_parameter("flash_face_color", FLASH_COLOR)
-	m.set_shader_parameter("flash_edge_color", FLASH_EDGE_COLOR)
+	var m := BlockArt.block_material(shader, Palette.BLOCK_COLOR, BlockArt.EDGE_COLOR)
+	m.set_shader_parameter("flash_face_color", Palette.FLASH_COLOR)
+	m.set_shader_parameter("flash_edge_color", Palette.FLASH_EDGE_COLOR)
 	return m
 
 

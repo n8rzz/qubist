@@ -5,7 +5,7 @@ const SkyView := preload("res://game/sky_view.gd")
 const SkyClock := preload("res://core/sky_clock.gd")
 const SkyWeather := preload("res://game/sky_weather.gd")
 const Settings := preload("res://core/settings.gd")
-const IslandArt := preload("res://game/island_art.gd")
+const Palette := preload("res://game/palette.gd")
 const UI := preload("res://game/ui_style.gd")
 
 
@@ -140,19 +140,19 @@ func test_gradients_match_the_design_at_their_stops() -> void:
 
 func test_island_colours_by_season() -> void:
 	check(
-		SkyView.season_color("winter", IslandArt.GRASS).is_equal_approx(Color("#EEF3F8")),
+		SkyView.season_color("winter", Palette.GRASS).is_equal_approx(Color("#EEF3F8")),
 		"winter grass is snow"
 	)
 	check(
-		SkyView.season_color("fall", IslandArt.BUSH).is_equal_approx(Color("#D9772B")),
+		SkyView.season_color("fall", Palette.BUSH).is_equal_approx(Color("#D9772B")),
 		"fall bushes are orange"
 	)
 	check(
-		SkyView.season_color("spring", IslandArt.BRICK_LEFT).is_equal_approx(IslandArt.BRICK_LEFT),
+		SkyView.season_color("spring", Palette.BRICK_LEFT).is_equal_approx(Palette.BRICK_LEFT),
 		"brick never changes"
 	)
-	var strata := SkyView.season_color("winter", IslandArt.EARTH_STRATA)
-	check(is_equal_approx(strata.a, IslandArt.EARTH_STRATA.a), "alpha is kept")
+	var strata := SkyView.season_color("winter", Palette.EARTH_STRATA)
+	check(is_equal_approx(strata.a, Palette.EARTH_STRATA.a), "alpha is kept")
 
 
 func test_night_light_keeps_the_tower_readable() -> void:
@@ -164,15 +164,15 @@ func test_night_light_keeps_the_tower_readable() -> void:
 
 
 func test_tree_shapes_fit_every_season() -> void:
-	for key in SkyView.TREES:
-		check_eq(SkyView.TREES[key].keys(), ["trunk", "canopy"], "%s names its parts" % key)
-		var canopy: Array = SkyView.TREES[key]["canopy"]
+	for key in Palette.TREES:
+		check_eq(Palette.TREES[key].keys(), ["trunk", "canopy"], "%s names its parts" % key)
+		var canopy: Array = Palette.TREES[key]["canopy"]
 		if canopy.is_empty():
 			continue
 		for puff in SkyView.TREE_PUFFS:
 			check(puff[3] < canopy.size(), "%s has a colour for every puff" % key)
 	check(
-		SkyView.TREES["fall"]["canopy"][SkyView.TREE_FALLEN_LEAF] == Color("#C8502A"),
+		Palette.TREES["fall"]["canopy"][SkyView.TREE_FALLEN_LEAF] == Color("#C8502A"),
 		"fallen leaves stay deep red"
 	)
 	for branch in SkyView.TREE_BRANCHES:
@@ -181,10 +181,10 @@ func test_tree_shapes_fit_every_season() -> void:
 
 func test_falling_petals_and_leaves_match_the_tree() -> void:
 	check(
-		SkyWeather.PETALS == SkyView.TREES["spring"]["canopy"],
+		SkyWeather.PETALS == Palette.TREES["spring"]["canopy"],
 		"petals are the spring canopy (#210)"
 	)
-	var fall: Array = SkyView.TREES["fall"]["canopy"]
+	var fall: Array = Palette.TREES["fall"]["canopy"]
 	check(SkyWeather.LEAVES.slice(0, fall.size()) == fall, "leaves start with the fall canopy")
 	check(SkyWeather.LEAVES.has(Color("#D9A441")), "leaves keep their extra gold")
 
@@ -193,9 +193,9 @@ func test_cube_tops_turn_snowy_in_winter() -> void:
 	var top := Color("#ECE7DD")
 	var inset := Color("#F6F2EA")
 	SkyView.show("winter", "day", true)
-	check(SkyView.snowy_top(top).is_equal_approx(SkyView.SNOW_TOP), "snow on top in winter")
+	check(SkyView.snowy_top(top).is_equal_approx(Palette.SNOW_TOP), "snow on top in winter")
 	check(
-		SkyView.snowy_top_inset(inset).is_equal_approx(SkyView.SNOW_TOP_INSET),
+		SkyView.snowy_top_inset(inset).is_equal_approx(Palette.SNOW_TOP_INSET),
 		"snow on the inset in winter"
 	)
 	SkyView.show("summer", "day", true)
@@ -239,9 +239,9 @@ func test_sunset_lightens_text_but_not_cards() -> void:
 	var b := SkyView.by_night(UI.icon_button("home", "Home")) as Button
 	SkyView.show("summer", "sunset", true)
 	SkyView.recolor([ink, muted, b])
-	check(ink.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_INK), "ink at sunset")
+	check(ink.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_INK), "ink at sunset")
 	check(
-		muted.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_MUTED), "muted at sunset"
+		muted.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_MUTED), "muted at sunset"
 	)
 	check(
 		(b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.is_equal_approx(UI.WHITE),
@@ -259,7 +259,7 @@ func test_sky_text_is_tagged_and_coloured_now() -> void:
 	check(SkyView.ink(label) == label, "returns the control")
 	check(label.is_in_group(SkyView.TEXT_GROUP), "tagged")
 	check(
-		label.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_INK),
+		label.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_INK),
 		"coloured for night at once"
 	)
 	label.free()
@@ -273,9 +273,9 @@ func test_sky_text_follows_the_time_of_day() -> void:
 	var button := SkyView.on_sky(Button.new(), Color.RED, Color.BLUE)
 	SkyView.show("winter", "night", true)
 	SkyView.recolor([ink, muted, button])
-	check(ink.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_INK), "ink at night")
+	check(ink.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_INK), "ink at night")
 	check(
-		muted.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_MUTED), "muted at night"
+		muted.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_MUTED), "muted at night"
 	)
 	check(
 		button.get_theme_color("font_pressed_color").is_equal_approx(Color.BLUE),
@@ -308,19 +308,19 @@ func test_sky_buttons_turn_midnight_at_night() -> void:
 	var b := SkyView.by_night(UI.icon_button("home", "Home")) as Button
 	check(b.is_in_group(SkyView.NIGHT_GROUP), "tagged")
 	var normal := b.get_theme_stylebox("normal") as StyleBoxFlat
-	check(normal.bg_color.is_equal_approx(SkyView.NIGHT_CARD), "navy at once")
-	check(normal.shadow_color.is_equal_approx(SkyView.NIGHT_LEDGE), "dark ledge")
+	check(normal.bg_color.is_equal_approx(Palette.NIGHT_CARD), "navy at once")
+	check(normal.shadow_color.is_equal_approx(Palette.NIGHT_LEDGE), "dark ledge")
 	check(
 		(b.get_theme_stylebox("pressed") as StyleBoxFlat).bg_color.is_equal_approx(
-			SkyView.NIGHT_CARD_PRESSED
+			Palette.NIGHT_CARD_PRESSED
 		),
 		"pressed"
 	)
-	check(b.icon_color.is_equal_approx(SkyView.NIGHT_INK), "white icon")
+	check(b.icon_color.is_equal_approx(Palette.NIGHT_INK), "white icon")
 	SkyView.show("summer", "day", true)
 	SkyView.recolor([b])
 	check(normal.bg_color.is_equal_approx(UI.WHITE), "white by day")
-	check(normal.shadow_color.is_equal_approx(UI.CARD_SHADOW), "day ledge")
+	check(normal.shadow_color.is_equal_approx(Palette.CARD_SHADOW), "day ledge")
 	check(b.icon_color.is_equal_approx(UI.SKY_INK), "ink icon by day")
 	b.free()
 	_reset()
@@ -341,10 +341,10 @@ func test_night_swaps_only_listed_colours() -> void:
 	card.add_child(key)
 	SkyView.by_night(card)
 	check(
-		caption.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_MUTED),
+		caption.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_MUTED),
 		"caption lightens"
 	)
-	check(key.get_theme_color("font_color").is_equal_approx(SkyView.NIGHT_INK), "key text lightens")
+	check(key.get_theme_color("font_color").is_equal_approx(Palette.NIGHT_INK), "key text lightens")
 	check(
 		key.get_theme_color("font_pressed_color").is_equal_approx(UI.WHITE),
 		"white on teal stays white"
@@ -354,8 +354,8 @@ func test_night_swaps_only_listed_colours() -> void:
 		"unlisted colour left alone"
 	)
 	var pressed := key.get_theme_stylebox("pressed") as StyleBoxFlat
-	check(pressed.bg_color.is_equal_approx(SkyView.NIGHT_ACCENT), "brighter teal")
-	check(pressed.shadow_color.is_equal_approx(SkyView.NIGHT_ACCENT_LEDGE), "teal ledge")
+	check(pressed.bg_color.is_equal_approx(Palette.NIGHT_ACCENT), "brighter teal")
+	check(pressed.shadow_color.is_equal_approx(Palette.NIGHT_ACCENT_LEDGE), "teal ledge")
 	card.free()
 	_reset()
 
@@ -365,11 +365,11 @@ func test_night_swaps_only_listed_colours() -> void:
 func test_new_boxes_take_night_colours() -> void:
 	SkyView.show("summer", "night", true)
 	var slot := SkyView.by_night(PanelContainer.new())
-	slot.add_theme_stylebox_override("panel", UI.card(UI.TRAY_CARD, 20))
+	slot.add_theme_stylebox_override("panel", UI.card(Palette.TRAY_CARD, 20))
 	SkyView.paint_night(slot)
 	check(
 		(slot.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.is_equal_approx(
-			SkyView.NIGHT_TRAY_CARD
+			Palette.NIGHT_TRAY_CARD
 		),
 		"filled slot"
 	)
@@ -397,9 +397,9 @@ func test_night_cards_follow_the_fade() -> void:
 	var after := SkyView.night_amount()
 	check(before > 0.0 and after < 1.0, "mid-fade")
 	var painted := (b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color
-	var amount := inverse_lerp(UI.WHITE.r, SkyView.NIGHT_CARD.r, painted.r)
+	var amount := inverse_lerp(UI.WHITE.r, Palette.NIGHT_CARD.r, painted.r)
 	check(amount > before - 0.001 and amount < after + 0.001, "as far as the fade")
-	check(painted.is_equal_approx(UI.WHITE.lerp(SkyView.NIGHT_CARD, amount)), "part way to navy")
+	check(painted.is_equal_approx(UI.WHITE.lerp(Palette.NIGHT_CARD, amount)), "part way to navy")
 	b.free()
 	_reset()
 
@@ -538,7 +538,7 @@ func test_cached_helpers_match_uncached() -> void:
 	for season in SkyClock.SEASONS:
 		for time in SkyClock.TIMES:
 			views.append([season, time])
-	var island := [IslandArt.GRASS, IslandArt.WATER, IslandArt.BUSH, IslandArt.BRICK_LEFT]
+	var island := [Palette.GRASS, Palette.WATER, Palette.BUSH, Palette.BRICK_LEFT]
 	var samples := Array(SkyView.gradient_stops()) + [0.37, -0.2, 1.4]
 	for from in views:
 		for to in views:
@@ -583,12 +583,12 @@ func _check_matches_uncached(label: String, island: Array, samples: Array) -> vo
 	)
 	check_eq(
 		SkyView.tint(),
-		_uncached_mix(func(_s, t): return SkyView.TINTS[t], UI.CLEAR),
+		_uncached_mix(func(_s, t): return Palette.TINTS[t], UI.CLEAR),
 		"%s: tint" % label
 	)
 	check_eq(
 		SkyView.cloud_color(),
-		_uncached_mix(func(_s, t): return SkyView.CLOUD_COLORS[t], UI.CLEAR),
+		_uncached_mix(func(_s, t): return Palette.CLOUD_COLORS[t], UI.CLEAR),
 		"%s: cloud colour" % label
 	)
 	check_eq(
@@ -635,13 +635,13 @@ func test_caches_follow_changes() -> void:
 	var day_layers := SkyView.layers()
 	check(is_same(SkyView.layers(), day_layers), "reused while nothing changes")
 	var day_sky := SkyView.sky_color(0.5)
-	var day_grass := SkyView.island_color(IslandArt.GRASS)
+	var day_grass := SkyView.island_color(Palette.GRASS)
 	check_eq(SkyView.night_amount(), 0.0, "day")
 	SkyView.show("winter", "night", true)
 	check(not is_same(SkyView.layers(), day_layers), "a new view, new layers")
 	check_eq(SkyView.night_amount(), 1.0, "night at once")
 	check(SkyView.sky_color(0.5) != day_sky, "the sky colour follows")
-	check(SkyView.island_color(IslandArt.GRASS) != day_grass, "the island colour follows")
+	check(SkyView.island_color(Palette.GRASS) != day_grass, "the island colour follows")
 	SkyView.show("spring", "day")
 	_hold_progress(0.25)
 	var early := SkyView.night_amount()

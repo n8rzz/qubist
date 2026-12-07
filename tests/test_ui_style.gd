@@ -1,6 +1,7 @@
 extends "res://tests/q_test.gd"
 
 const UI := preload("res://game/ui_style.gd")
+const Palette := preload("res://game/palette.gd")
 
 
 func test_icon_button_is_not_stretched_by_a_taller_row() -> void:
@@ -13,13 +14,13 @@ func test_icon_button_is_not_stretched_by_a_taller_row() -> void:
 ## One builder behind every raised button (#243): Home's New game and
 ## Continue, Play again on the game-over card and primary text buttons.
 func test_raised_button_sets_its_face_and_ledge() -> void:
-	var b := UI.raised_button(UI.SKY_ACCENT, UI.ACCENT_LEDGE, 22, 62)
+	var b := UI.raised_button(UI.SKY_ACCENT, Palette.ACCENT_LEDGE, 22, 62)
 	check_eq(b.custom_minimum_size.y, 62.0)
 	check_eq(b.focus_mode, Control.FOCUS_NONE)
 	var normal := b.get_theme_stylebox("normal") as StyleBoxFlat
 	check_eq(normal.bg_color, UI.SKY_ACCENT)
 	check_eq(normal.corner_radius_top_left, 22)
-	check_eq(normal.shadow_color, UI.ACCENT_LEDGE)
+	check_eq(normal.shadow_color, Palette.ACCENT_LEDGE)
 	check_eq(normal.shadow_offset, Vector2(0, 4), "a four-point ledge")
 	var hover := b.get_theme_stylebox("hover") as StyleBoxFlat
 	check_eq(hover.bg_color, UI.SKY_ACCENT.lightened(0.06), "hover lightens the face")
@@ -28,28 +29,28 @@ func test_raised_button_sets_its_face_and_ledge() -> void:
 
 
 func test_raised_button_shrinks_its_ledge_while_pressed() -> void:
-	var b := UI.raised_button(UI.WHITE, UI.CARD_SHADOW, 20, 54, 3)
+	var b := UI.raised_button(UI.WHITE, Palette.CARD_SHADOW, 20, 54, 3)
 	var normal := b.get_theme_stylebox("normal") as StyleBoxFlat
 	check_eq(normal.shadow_offset, Vector2(0, 3), "Continue's shallower ledge")
 	var pressed := b.get_theme_stylebox("pressed") as StyleBoxFlat
 	check_eq(pressed.bg_color, UI.WHITE.darkened(0.08), "pressed darkens the face")
-	check_eq(pressed.shadow_color, UI.CARD_SHADOW)
+	check_eq(pressed.shadow_color, Palette.CARD_SHADOW)
 	check_eq(pressed.shadow_offset, Vector2(0, 1), "and sinks onto a one-point ledge")
 	b.free()
 
 
 func test_card_takes_a_ledge_colour() -> void:
-	check_eq(UI.card(UI.WHITE, 20).shadow_color, UI.CARD_SHADOW, "the card shadow by default")
-	var key := UI.card(UI.SKY_ACCENT, 20, Vector2.ZERO, 4, UI.ACCENT_LEDGE)
-	check_eq(key.shadow_color, UI.ACCENT_LEDGE)
+	check_eq(UI.card(UI.WHITE, 20).shadow_color, Palette.CARD_SHADOW, "the card shadow by default")
+	var key := UI.card(UI.SKY_ACCENT, 20, Vector2.ZERO, 4, Palette.ACCENT_LEDGE)
+	check_eq(key.shadow_color, Palette.ACCENT_LEDGE)
 	check_eq(key.shadow_offset, Vector2(0, 4))
 
 
 func test_style_slider_sizes_the_rail_and_the_knob() -> void:
 	var s := HSlider.new()
-	UI.style_slider(s, UI.SKY_ACCENT, UI.SLIDER_RAIL, 26)
+	UI.style_slider(s, UI.SKY_ACCENT, Palette.SLIDER_RAIL, 26)
 	var rail := s.get_theme_stylebox("slider") as StyleBoxFlat
-	check_eq(rail.bg_color, UI.SLIDER_RAIL)
+	check_eq(rail.bg_color, Palette.SLIDER_RAIL)
 	check_eq(rail.content_margin_top + rail.content_margin_bottom, 10.0, "10 points thick")
 	var filled := s.get_theme_stylebox("grabber_area") as StyleBoxFlat
 	check_eq(filled.bg_color, UI.SKY_ACCENT)
@@ -60,7 +61,7 @@ func test_style_slider_sizes_the_rail_and_the_knob() -> void:
 
 func test_style_slider_takes_a_thinner_rail_and_keeps_the_knob_while_disabled() -> void:
 	var s := HSlider.new()
-	UI.style_slider(s, UI.SKY_ACCENT, UI.SWITCH_OFF, 24, 6)
+	UI.style_slider(s, UI.SKY_ACCENT, Palette.SWITCH_OFF, 24, 6)
 	var rail := s.get_theme_stylebox("slider") as StyleBoxFlat
 	check_eq(rail.content_margin_top + rail.content_margin_bottom, 6.0, "6 points thick")
 	check_eq(s.get_theme_icon("grabber").get_size(), Vector2(24, 24))

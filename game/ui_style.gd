@@ -14,18 +14,9 @@ const INTER: FontFile = preload("res://assets/fonts/Inter-Variable.ttf")
 const WHITE := Color.WHITE
 ## Fully transparent, for a box with no fill or border.
 const CLEAR := Color(0, 0, 0, 0)
-const DIM_INK := Palette.DIM_INK
 const SKY_INK := Palette.INK
 const SKY_MUTED := Palette.MUTED
 const SKY_ACCENT := Palette.ACCENT
-const ACCENT_LEDGE := Palette.ACCENT_LEDGE
-const CARD_SHADOW := Palette.CARD_SHADOW
-const CARD_HOVER := Palette.CARD_HOVER
-const CARD_PRESSED := Palette.CARD_PRESSED
-const SEGMENT_TRACK := Palette.SEGMENT_TRACK
-const SLIDER_RAIL := Palette.SLIDER_RAIL
-const SWITCH_OFF := Palette.SWITCH_OFF
-const TRAY_CARD := Palette.TRAY_CARD
 
 ## Points kept clear of the notch and the home indicator (390×844 iPhone).
 const SAFE_TOP := 54
@@ -109,7 +100,11 @@ static func label(
 ## A borderless card: `color` with rounded corners and a soft `shadow` ledge
 ## `drop` points deep below it.
 static func card(
-	color: Color, radius: int, padding := Vector2.ZERO, drop: int = 3, shadow: Color = CARD_SHADOW
+	color: Color,
+	radius: int,
+	padding := Vector2.ZERO,
+	drop: int = 3,
+	shadow: Color = Palette.CARD_SHADOW
 ) -> StyleBoxFlat:
 	var b := box(color, radius, padding)
 	b.shadow_color = shadow
@@ -122,8 +117,8 @@ static func card(
 ## ledge shrinks while pressed.
 static func style_card_button(b: Button, radius: int, padding := Vector2.ZERO) -> void:
 	b.add_theme_stylebox_override("normal", card(WHITE, radius, padding))
-	b.add_theme_stylebox_override("hover", card(CARD_HOVER, radius, padding))
-	b.add_theme_stylebox_override("pressed", card(CARD_PRESSED, radius, padding, 1))
+	b.add_theme_stylebox_override("hover", card(Palette.CARD_HOVER, radius, padding))
+	b.add_theme_stylebox_override("pressed", card(Palette.CARD_PRESSED, radius, padding, 1))
 	b.add_theme_stylebox_override("disabled", card(WHITE, radius, padding))
 
 
@@ -333,7 +328,7 @@ static func text_button(text: String, font_size: int, primary := false) -> Butto
 	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(state, fg)
 	if primary:
-		style_raised_button(b, SKY_ACCENT, ACCENT_LEDGE, 22)
+		style_raised_button(b, SKY_ACCENT, Palette.ACCENT_LEDGE, 22)
 	else:
 		style_card_button(b, 22)
 	return b
@@ -342,7 +337,7 @@ static func text_button(text: String, font_size: int, primary := false) -> Butto
 ## The teal primary face with its dark ledge `drop` points deep, for the
 ## swiper's chosen axis. Buttons take the same face from raised_button().
 static func accent_key(radius: int, face: Color = SKY_ACCENT, drop: int = 4) -> StyleBoxFlat:
-	return card(face, radius, Vector2.ZERO, drop, ACCENT_LEDGE)
+	return card(face, radius, Vector2.ZERO, drop, Palette.ACCENT_LEDGE)
 
 
 ## One choice of a segmented toggle: `on_style` and `on_color` text while
@@ -369,7 +364,7 @@ static func segment_button(
 static func segment_track(row: HBoxContainer, radius: int) -> PanelContainer:
 	row.add_theme_constant_override("separation", 0)
 	var track := PanelContainer.new()
-	track.add_theme_stylebox_override("panel", box(SEGMENT_TRACK, radius, Vector2(2, 2)))
+	track.add_theme_stylebox_override("panel", box(Palette.SEGMENT_TRACK, radius, Vector2(2, 2)))
 	track.add_child(row)
 	return track
 

@@ -27,6 +27,7 @@ extends Node3D
 signal changed
 
 const IslandArt := preload("res://game/island_art.gd")
+const Palette := preload("res://game/palette.gd")
 const SkyView := preload("res://game/sky_view.gd")
 const PerfCounters := preload("res://game/perf_counters.gd")
 const SideShader := preload("res://game/shaders/island_side.gdshader")
@@ -69,9 +70,9 @@ const TREE_UNITS := 20.0
 ## How see-through the tree gets when it stands between the camera and
 ## the tower.
 const TREE_HIDDEN_ALPHA := 0.25
-## The tops' surfaces, outermost first, each the island_art.gd colour its
-## material wears.
-const TOP_COLORS := [IslandArt.GRASS, IslandArt.WATER, IslandArt.FLOOR]
+## The tops' surfaces, outermost first, each the palette colour its material
+## wears.
+const TOP_COLORS := [Palette.GRASS, Palette.WATER, Palette.FLOOR]
 
 var grid_size := Vector3i(6, 6, 12)
 ## The sway and the glint move only while this is on. Off, they hold their
@@ -145,7 +146,7 @@ func paint() -> void:
 	for i in TOP_COLORS.size():
 		_top_materials[i].albedo_color = tinted_top(SkyView.island_color(TOP_COLORS[i]))
 	_ripple_material.albedo_color = Color(
-		SkyView.island_color(IslandArt.RIPPLE) * TOP_TINT, _ripple_material.albedo_color.a
+		SkyView.island_color(Palette.RIPPLE) * TOP_TINT, _ripple_material.albedo_color.a
 	)
 	for side in _sides:
 		(side[0] as ShaderMaterial).set_shader_parameter(
@@ -154,7 +155,7 @@ func paint() -> void:
 		(side[0] as ShaderMaterial).set_shader_parameter(
 			"right_color", SkyView.island_color(side[2])
 		)
-	_bush_material.albedo_color = SkyView.island_color(IslandArt.BUSH)
+	_bush_material.albedo_color = SkyView.island_color(Palette.BUSH)
 	var weights := {}
 	for layer in SkyView.layers():
 		weights[layer.season] = weights.get(layer.season, 0.0) + layer.weight
@@ -209,7 +210,7 @@ func _add_tops() -> void:
 	_ripples = MeshInstance3D.new()
 	_ripples.mesh = st.commit()
 	_ripple_material = StandardMaterial3D.new()
-	_ripple_material.albedo_color = Color(IslandArt.RIPPLE, 1.0) * TOP_TINT
+	_ripple_material.albedo_color = Color(Palette.RIPPLE, 1.0) * TOP_TINT
 	_ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ripple_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ripples.material_override = _ripple_material
@@ -264,13 +265,13 @@ func _add_sides() -> void:
 	var bottom := rim_bottom()
 
 	var grass := _ring_band(half, GRASS_Y, half, grass_bottom)
-	var grass_material := _side_material(IslandArt.GRASS_LEFT, IslandArt.GRASS_RIGHT)
-	_sides.append([grass_material, IslandArt.GRASS_LEFT, IslandArt.GRASS_RIGHT])
+	var grass_material := _side_material(Palette.GRASS_LEFT, Palette.GRASS_RIGHT)
+	_sides.append([grass_material, Palette.GRASS_LEFT, Palette.GRASS_RIGHT])
 	_add_side(grass, grass_material)
 
-	var brick := _side_material(IslandArt.BRICK_LEFT, IslandArt.BRICK_RIGHT)
+	var brick := _side_material(Palette.BRICK_LEFT, Palette.BRICK_RIGHT)
 	brick.set_shader_parameter("pattern", 1)
-	brick.set_shader_parameter("line_color", IslandArt.MORTAR)
+	brick.set_shader_parameter("line_color", Palette.MORTAR)
 	brick.set_shader_parameter("top_y", GRASS_Y)
 	brick.set_shader_parameter("course", RIM_DEPTH * 0.5)
 	_add_side(_ring_band(half, grass_bottom, half, bottom), brick)
@@ -281,9 +282,9 @@ func _add_sides() -> void:
 		var a: Vector2 = UNDERSIDE[i]
 		var b: Vector2 = UNDERSIDE[i + 1]
 		_band(st, half * a.x, bottom - a.y, half * b.x, bottom - b.y)
-	var earth := _side_material(IslandArt.EARTH_LEFT, IslandArt.EARTH_RIGHT)
+	var earth := _side_material(Palette.EARTH_LEFT, Palette.EARTH_RIGHT)
 	earth.set_shader_parameter("pattern", 2)
-	earth.set_shader_parameter("line_color", IslandArt.EARTH_STRATA)
+	earth.set_shader_parameter("line_color", Palette.EARTH_STRATA)
 	earth.set_shader_parameter("line_width", 0.05)
 	earth.set_shader_parameter("strata_a", bottom - STRATA.x)
 	earth.set_shader_parameter("strata_b", bottom - STRATA.y)
@@ -343,7 +344,7 @@ func _add_props() -> void:
 	var hx := grid_size.x * 0.5
 	var hz := grid_size.y * 0.5
 	var bush_material := StandardMaterial3D.new()
-	bush_material.albedo_color = IslandArt.BUSH
+	bush_material.albedo_color = Palette.BUSH
 	_bush_material = bush_material
 	for spot in [[Vector2(hx + 0.67, -hz - 0.4), 1.0], [Vector2(-hx - 0.4, hz + 0.65), 0.857]]:
 		var sphere := SphereMesh.new()
@@ -360,7 +361,7 @@ func _add_props() -> void:
 	var rock := MeshInstance3D.new()
 	rock.mesh = box
 	var rock_material := StandardMaterial3D.new()
-	rock_material.albedo_color = IslandArt.ROCK
+	rock_material.albedo_color = Palette.ROCK
 	rock.material_override = rock_material
 	rock.position = Vector3(hx + 0.2, WATER_Y + 0.05, hz + 0.2)
 	rock.rotation.y = deg_to_rad(25)
@@ -376,8 +377,8 @@ func _add_tree() -> void:
 	_tree_pivot.position = Vector3(-hx - TREE_SPOT.x, GRASS_Y, hz + TREE_SPOT.y)
 	add_child(_tree_pivot)
 	var u := 1.0 / TREE_UNITS
-	for key in SkyView.TREES:
-		var spec: Dictionary = SkyView.TREES[key]
+	for key in Palette.TREES:
+		var spec: Dictionary = Palette.TREES[key]
 		var tree := Node3D.new()
 		var trunk := CylinderMesh.new()
 		trunk.top_radius = 1.5 * u

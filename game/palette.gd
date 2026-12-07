@@ -33,6 +33,9 @@ const CUBE_LEFT_INSET := Color("#C2B9AA")
 const CUBE_RIGHT := Color("#D3CABB")
 const CUBE_RIGHT_INSET := Color("#DCD4C6")
 const CUBE_EDGE := Color("#857B6D")
+## Light grey stone (#22), the face colour of every placed cube. Lit, it
+## lands near the designs' #ECE7DD tops and #B7AD9D / #D3CABB sides above;
+## the cube shaders add the bevel and chipped corners.
 const BLOCK_COLOR := Color("#D9D3C8")
 const BEHIND_COLOR := Color("#F3F0EA")
 const BEHIND_EDGE_COLOR := Color("#C4BCB0")

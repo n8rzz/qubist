@@ -23,7 +23,6 @@ const ViewMath := preload("res://game/view_math.gd")
 const TowerRender := preload("res://game/tower_render.gd")
 const CameraRig := preload("res://game/camera_rig.gd")
 const FloatingIsland := preload("res://game/floating_island.gd")
-const IslandArt := preload("res://game/island_art.gd")
 const Palette := preload("res://game/palette.gd")
 const BlockArt := preload("res://game/block_art.gd")
 const ClearBurst := preload("res://game/clear_burst.gd")
@@ -39,20 +38,13 @@ const GhostShellShader := preload("res://game/shaders/ghost_shell.gdshader")
 const CUBE_SIZE := BlockArt.CUBE_SIZE
 const EDGE_COLOR := BlockArt.EDGE_COLOR
 const SWEPT_EDGE_COLOR := Color(EDGE_COLOR, 0.3)
-const BEHIND_COLOR := Palette.BEHIND_COLOR
-const BEHIND_EDGE_COLOR := Palette.BEHIND_EDGE_COLOR
-const GHOST_COLOR := Palette.GHOST_COLOR
-const GHOST_LINE_COLOR := Palette.GHOST_LINE_COLOR
 const GHOST_INNER_LINE_ALPHA := 0.55
-## The bounding box, shared with Home's art (#278).
-const GUIDE_COLOR := IslandArt.GUIDE_COLOR
-## At night the grey lines are lost on the dark sky (#253), so the bounding
-## box and the grid ticks fade to ice blue.
-const GUIDE_NIGHT_COLOR := IslandArt.GUIDE_NIGHT_COLOR
 ## Floor grid lines, white on the green floor as on Home.
 const FLOOR_LINE_COLOR := Palette.FLOOR_LINES
 const TICK_COLOR := Color(0.45, 0.45, 0.45, 0.3)
 const MAJOR_TICK_COLOR := Color(0.4, 0.4, 0.4, 0.5)
+## At night the grey lines are lost on the dark sky (#253), so the grid ticks
+## fade to ice blue, as the bounding box does (Palette.GUIDE_NIGHT_COLOR).
 const TICK_NIGHT_COLOR := Color("#8CCBE6", 0.3)
 const MAJOR_TICK_NIGHT_COLOR := Color("#8CCBE6", 0.5)
 ## The sun keeps this angle to the view as the tower turns, so the lit sides
@@ -66,7 +58,6 @@ const SHADOW_BLUR := 2.5
 
 # Sweep plane (#51): while the swiper moves, a bright pane marks the cut and
 # the cube faces sitting on it light up. main.gd fades it in and out.
-const SWEEP_COLOR := Palette.SWEEP_COLOR
 const SWEEP_FILL_ALPHA := 0.22
 const SWEEP_CAP_ALPHA := 0.7
 ## Width of the pane's bright border, in cubes.
@@ -146,12 +137,10 @@ func setup(size: Vector3i) -> void:
 	add_child(rig)
 
 	_solid.multimesh = BlockArt.multimesh()
-	_solid.material_override = BlockArt.block_material(
-		SolidShader, BlockArt.BLOCK_COLOR, EDGE_COLOR
-	)
+	_solid.material_override = BlockArt.block_material(SolidShader, Palette.BLOCK_COLOR, EDGE_COLOR)
 	_behind.multimesh = BlockArt.multimesh()
 	_behind.material_override = BlockArt.block_material(
-		SolidShader, BEHIND_COLOR, BEHIND_EDGE_COLOR
+		SolidShader, Palette.BEHIND_COLOR, Palette.BEHIND_EDGE_COLOR
 	)
 	_faded.multimesh = BlockArt.multimesh()
 	_faded.material_override = _swept_material()
@@ -332,9 +321,10 @@ func night_amount() -> float:
 	return _night
 
 
-## The bounding box's colour as set_night() last set it.
+## The bounding box's colour as set_night() last set it. The box is shared
+## with Home's art (#278), so its colours come from the palette.
 func guide_color() -> Color:
-	return GUIDE_COLOR.lerp(GUIDE_NIGHT_COLOR, _night)
+	return Palette.GUIDE_COLOR.lerp(Palette.GUIDE_NIGHT_COLOR, _night)
 
 
 func grid_ticks_visible() -> bool:
@@ -383,10 +373,10 @@ func set_sweep(plane: Array, toward: Vector3i, cap_cells: Array) -> void:
 		var next := (outer[(i + 1) % 4] - c).normalized()
 		var prev := (outer[(i + 3) % 4] - c).normalized()
 		inner.append(c + (next + prev) * SWEEP_BORDER)
-	_add_quad(mesh, inner, Color(SWEEP_COLOR, SWEEP_FILL_ALPHA))
+	_add_quad(mesh, inner, Color(Palette.SWEEP_COLOR, SWEEP_FILL_ALPHA))
 	for i in range(4):
 		var j := (i + 1) % 4
-		_add_quad(mesh, [outer[i], outer[j], inner[j], inner[i]], SWEEP_COLOR)
+		_add_quad(mesh, [outer[i], outer[j], inner[j], inner[i]], Palette.SWEEP_COLOR)
 
 	var normal := Vector3(toward.x, toward.z, toward.y)
 	var u := Vector3(normal.y, normal.z, normal.x).abs()
@@ -402,7 +392,7 @@ func set_sweep(plane: Array, toward: Vector3i, cap_cells: Array) -> void:
 				center + (u + v) * half,
 				center + (-u + v) * half,
 			],
-			Color(SWEEP_COLOR, SWEEP_CAP_ALPHA)
+			Color(Palette.SWEEP_COLOR, SWEEP_CAP_ALPHA)
 		)
 	mesh.surface_end()
 	request_render()
@@ -638,7 +628,7 @@ func _fill(target: MultiMeshInstance3D, cells: Array) -> void:
 func _ghost_shell_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GhostShellShader
-	m.set_shader_parameter("fill_color", GHOST_COLOR)
+	m.set_shader_parameter("fill_color", Palette.GHOST_COLOR)
 	m.render_priority = -4
 	return m
 
@@ -648,7 +638,7 @@ func _ghost_shell_material() -> ShaderMaterial:
 func _ghost_line_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = GhostLinesShader
-	m.set_shader_parameter("line_color", GHOST_LINE_COLOR)
+	m.set_shader_parameter("line_color", Palette.GHOST_LINE_COLOR)
 	m.render_priority = 2
 	return m
 
@@ -726,7 +716,9 @@ func _add_guides() -> void:
 		mesh.surface_add_vertex(Vector3(-hx, floor_y, -hz + i))
 		mesh.surface_add_vertex(Vector3(hx, floor_y, -hz + i))
 	mesh.surface_end()
-	mesh.surface_begin(Mesh.PRIMITIVE_LINES, _night_lines_material(GUIDE_COLOR, GUIDE_NIGHT_COLOR))
+	mesh.surface_begin(
+		Mesh.PRIMITIVE_LINES, _night_lines_material(Palette.GUIDE_COLOR, Palette.GUIDE_NIGHT_COLOR)
+	)
 	var corners := [Vector2(-hx, -hz), Vector2(hx, -hz), Vector2(hx, hz), Vector2(-hx, hz)]
 	for i in range(4):
 		var a: Vector2 = corners[i]

@@ -81,8 +81,6 @@ const BOB_PERIOD := 12.0
 ## Seconds between clouds in the float, so they don't rise together.
 const BOB_STAGGER := 4.0
 
-## Sun by time of day: [center, radius, light colour, deep colour].
-const SUNS := Palette.SUNS
 ## The sun floats this far up and down over SUN_BOB_PERIOD seconds.
 const SUN_BOB := 6.0
 const SUN_BOB_PERIOD := 14.0
@@ -90,8 +88,6 @@ const SUN_BOB_PERIOD := 14.0
 const RAY_TURN_SECONDS := 40.0
 const MOON_CENTER := Vector2(316, 174)
 const MOON_RADIUS := 22.0
-const MOON := Palette.MOON
-const MOON_CRATER := Palette.MOON_CRATER
 const STAR_COUNT := 46
 ## Stars sit above this line, in points.
 const STAR_BAND := 470.0
@@ -117,15 +113,6 @@ const SANTA_SCALE := 0.8
 ## Reindeer, nose to tail, in front of the sleigh: this far apart.
 const REINDEER_COUNT := 3
 const REINDEER_GAP := 30.0
-const SANTA_RED := Palette.SANTA_RED
-const SANTA_RED_DEEP := Palette.SANTA_RED_DEEP
-const SANTA_GOLD := Palette.SANTA_GOLD
-const SANTA_SKIN := Palette.SANTA_SKIN
-const SANTA_WHITE := Palette.SANTA_WHITE
-const SANTA_SACK := Palette.SANTA_SACK
-const REINDEER := Palette.REINDEER
-const REINDEER_DARK := Palette.REINDEER_DARK
-const RED_NOSE := Palette.RED_NOSE
 ## Sparkles trail this many seconds behind the sleigh.
 const SPARKLES := 10
 const SPARKLE_GAP_SECONDS := 0.09
@@ -343,7 +330,7 @@ func _update_slot(s: int, layer: SkyView.Layer, k: float) -> void:
 	_show(back.sun_disk, sun)
 	_show(back.sun_rays, sun and _slot_time[s] == "day")
 	if sun:
-		var at: Vector2 = SUNS[_slot_time[s]].at
+		var at: Vector2 = Palette.SUNS[_slot_time[s]].at
 		var pulse := 0.5 - 0.5 * cos(TAU * seconds / 5.0)
 		var bob := SUN_BOB * cos(TAU * seconds / SUN_BOB_PERIOD)
 		var glow_center := Vector2(at.x * k, at.y)
@@ -474,13 +461,13 @@ func _paint_star(c: CanvasItem, i: int) -> void:
 
 ## The sun's glow at its smallest; the part pulses and fades it.
 func _paint_sun_glow(c: CanvasItem, s: int) -> void:
-	var sun: Dictionary = SUNS[_slot_time[s]]
+	var sun: Dictionary = Palette.SUNS[_slot_time[s]]
 	DrawUtil.glow(c, Vector2.ZERO, sun.radius * 2.2, Color(sun.glow, 1.0))
 
 
 ## The day sun's rays; the part turns them.
 func _paint_sun_rays(c: CanvasItem, s: int) -> void:
-	var deep := Color(SUNS[_slot_time[s]].deep, 1.0)
+	var deep := Color(Palette.SUNS[_slot_time[s]].deep, 1.0)
 	for i in 12:
 		var dir := Vector2.UP.rotated(i * TAU / 12.0)
 		c.draw_line(dir * 40.0, dir * 52.0, deep, 4.0, true)
@@ -489,7 +476,7 @@ func _paint_sun_rays(c: CanvasItem, s: int) -> void:
 
 
 func _paint_sun_disk(c: CanvasItem, s: int) -> void:
-	var sun: Dictionary = SUNS[_slot_time[s]]
+	var sun: Dictionary = Palette.SUNS[_slot_time[s]]
 	var radius: float = sun.radius
 	c.draw_circle(Vector2.ZERO, radius, Color(sun.deep, 1.0), true, -1.0, true)
 	c.draw_circle(
@@ -532,13 +519,13 @@ func _paint_aurora(c: CanvasItem, s: int) -> void:
 
 ## The moon's glow at its smallest; the part pulses and fades it.
 func _paint_moon_glow(c: CanvasItem) -> void:
-	DrawUtil.glow(c, Vector2.ZERO, 46.0, Color(MOON, 1.0))
+	DrawUtil.glow(c, Vector2.ZERO, 46.0, Color(Palette.MOON, 1.0))
 
 
 func _paint_moon(c: CanvasItem) -> void:
-	c.draw_circle(Vector2.ZERO, MOON_RADIUS, Color(MOON, 1.0), true, -1.0, true)
+	c.draw_circle(Vector2.ZERO, MOON_RADIUS, Color(Palette.MOON, 1.0), true, -1.0, true)
 	for crater in CRATERS:
-		c.draw_circle(crater[0], crater[1], Color(MOON_CRATER, 1.0), true, -1.0, true)
+		c.draw_circle(crater[0], crater[1], Color(Palette.MOON_CRATER, 1.0), true, -1.0, true)
 
 
 ## Cloud `index`'s puffs where CLOUDS puts them; the part drifts it.
@@ -605,7 +592,7 @@ func _paint_santa(c: CanvasItem) -> void:
 		c.draw_circle(
 			behind + Vector2(-18, 6) + jitter,
 			1.2 + 1.3 * fade,
-			Color(SANTA_GOLD, 0.85 * fade),
+			Color(Palette.SANTA_GOLD, 0.85 * fade),
 			true,
 			-1.0,
 			true
@@ -621,21 +608,22 @@ func _paint_santa(c: CanvasItem) -> void:
 		var bob := 2.5 * sin(gallop - i * 0.9)
 		deer.append(Vector2(44.0 + REINDEER_GAP * i, -10.0 + bob))
 		reins.append(deer[i] + Vector2(-4, -2))
-	c.draw_polyline(reins, Color(SANTA_GOLD * light, 1.0), 1.2, true)
+	c.draw_polyline(reins, Color(Palette.SANTA_GOLD * light, 1.0), 1.2, true)
 
 	for i in REINDEER_COUNT:
 		_paint_reindeer(c, deer[i], gallop - i * 0.9, i == REINDEER_COUNT - 1, light, night)
 
 	# Sack, Santa, then the sleigh in front of him.
-	c.draw_circle(Vector2(-15, -12), 7.5, SANTA_SACK * light, true, -1.0, true)
-	c.draw_circle(Vector2(-4, -12), 7.0, SANTA_RED * light, true, -1.0, true)
-	c.draw_circle(Vector2(-2, -22), 4.5, SANTA_SKIN * light, true, -1.0, true)
-	c.draw_circle(Vector2(0, -19), 4.0, SANTA_WHITE * light, true, -1.0, true)
+	c.draw_circle(Vector2(-15, -12), 7.5, Palette.SANTA_SACK * light, true, -1.0, true)
+	c.draw_circle(Vector2(-4, -12), 7.0, Palette.SANTA_RED * light, true, -1.0, true)
+	c.draw_circle(Vector2(-2, -22), 4.5, Palette.SANTA_SKIN * light, true, -1.0, true)
+	c.draw_circle(Vector2(0, -19), 4.0, Palette.SANTA_WHITE * light, true, -1.0, true)
 	c.draw_colored_polygon(
-		PackedVector2Array([Vector2(-7, -24), Vector2(3, -25), Vector2(-9, -33)]), SANTA_RED * light
+		PackedVector2Array([Vector2(-7, -24), Vector2(3, -25), Vector2(-9, -33)]),
+		Palette.SANTA_RED * light
 	)
-	c.draw_rect(Rect2(-7.5, -26, 11, 2.5), SANTA_WHITE * light)
-	c.draw_circle(Vector2(-9, -33), 2.0, SANTA_WHITE * light, true, -1.0, true)
+	c.draw_rect(Rect2(-7.5, -26, 11, 2.5), Palette.SANTA_WHITE * light)
+	c.draw_circle(Vector2(-9, -33), 2.0, Palette.SANTA_WHITE * light, true, -1.0, true)
 
 	var sleigh := PackedVector2Array(
 		[
@@ -650,19 +638,19 @@ func _paint_santa(c: CanvasItem) -> void:
 			Vector2(-25, -2),
 		]
 	)
-	c.draw_colored_polygon(sleigh, SANTA_RED_DEEP * light)
+	c.draw_colored_polygon(sleigh, Palette.SANTA_RED_DEEP * light)
 	c.draw_colored_polygon(
 		PackedVector2Array([Vector2(-18, -4), Vector2(10, -4), Vector2(14, 0), Vector2(-19, 0)]),
-		SANTA_RED * light
+		Palette.SANTA_RED * light
 	)
 	c.draw_polyline(
 		PackedVector2Array([Vector2(-24, 10), Vector2(16, 10), Vector2(21, 7), Vector2(22, 3)]),
-		SANTA_GOLD * light,
+		Palette.SANTA_GOLD * light,
 		2.0,
 		true
 	)
 	for strut in [-14.0, 8.0]:
-		c.draw_line(Vector2(strut, 4), Vector2(strut, 10), SANTA_GOLD * light, 1.5, true)
+		c.draw_line(Vector2(strut, 4), Vector2(strut, 10), Palette.SANTA_GOLD * light, 1.5, true)
 	c.draw_set_transform(Vector2.ZERO)
 
 
@@ -675,20 +663,20 @@ func _paint_reindeer(
 		[Vector2(-7, 2), 1.0], [Vector2(-4, 2), -1.0], [Vector2(5, 2), -1.0], [Vector2(8, 2), 1.0]
 	]:
 		var dir := Vector2.DOWN.rotated(swing * leg[1] + (0.6 if leg[0].x < 0 else -0.6))
-		c.draw_line(at + leg[0], at + leg[0] + dir * 8.0, REINDEER_DARK * light, 1.6, true)
-	DrawUtil.fill(c, _deer_body, Transform2D(0.0, at), REINDEER * light)
-	c.draw_circle(at + Vector2(-11, -2), 2.0, SANTA_WHITE * light, true, -1.0, true)
-	c.draw_line(at + Vector2(8, -2), at + Vector2(12, -8), REINDEER * light, 4.0, true)
+		c.draw_line(at + leg[0], at + leg[0] + dir * 8.0, Palette.REINDEER_DARK * light, 1.6, true)
+	DrawUtil.fill(c, _deer_body, Transform2D(0.0, at), Palette.REINDEER * light)
+	c.draw_circle(at + Vector2(-11, -2), 2.0, Palette.SANTA_WHITE * light, true, -1.0, true)
+	c.draw_line(at + Vector2(8, -2), at + Vector2(12, -8), Palette.REINDEER * light, 4.0, true)
 	var head := at + Vector2(14, -9)
-	DrawUtil.fill(c, _deer_head, Transform2D(0.0, head), REINDEER * light)
+	DrawUtil.fill(c, _deer_head, Transform2D(0.0, head), Palette.REINDEER * light)
 	for side in [-1.0, 1.0]:
 		var base := head + Vector2(-1.5 + side * 1.2, -2.5)
 		var tip := base + Vector2(-2.0 + side * 2.0, -7)
-		c.draw_polyline(PackedVector2Array([base, tip]), REINDEER_DARK * light, 1.3, true)
+		c.draw_polyline(PackedVector2Array([base, tip]), Palette.REINDEER_DARK * light, 1.3, true)
 		c.draw_line(
 			base.lerp(tip, 0.5),
 			base.lerp(tip, 0.5) + Vector2(side * 2.5 - 1.0, -1.5),
-			REINDEER_DARK * light,
+			Palette.REINDEER_DARK * light,
 			1.1,
 			true
 		)
@@ -696,7 +684,7 @@ func _paint_reindeer(
 	if lead:
 		var pulse := 0.5 + 0.5 * sin(TAU * _seconds / 1.2)
 		var glow := lerpf(0.35, 0.8, night) * (0.7 + 0.3 * pulse)
-		DrawUtil.glow(c, nose, 14.0 + 6.0 * night, Color(RED_NOSE, glow))
-		c.draw_circle(nose, 2.0, RED_NOSE, true, -1.0, true)
+		DrawUtil.glow(c, nose, 14.0 + 6.0 * night, Color(Palette.RED_NOSE, glow))
+		c.draw_circle(nose, 2.0, Palette.RED_NOSE, true, -1.0, true)
 	else:
-		c.draw_circle(nose, 1.4, REINDEER_DARK * light, true, -1.0, true)
+		c.draw_circle(nose, 1.4, Palette.REINDEER_DARK * light, true, -1.0, true)

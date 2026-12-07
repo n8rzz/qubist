@@ -15,13 +15,11 @@ const Palette := preload("res://game/palette.gd")
 const UI := preload("res://game/ui_style.gd")
 
 ## Colours from the Qubist game-over design.
-const INK := Palette.INK
 const SUBTLE := Palette.MUTED
-const TILE := Palette.TILE
 const BUTTON := Palette.ACCENT
 const BUTTON_EDGE := Palette.ACCENT_LEDGE
-const DIM_TOP := Color(UI.DIM_INK, 0.25)
-const DIM_BOTTOM := Color(UI.DIM_INK, 0.6)
+const DIM_TOP := Color(Palette.DIM_INK, 0.25)
+const DIM_BOTTOM := Color(Palette.DIM_INK, 0.6)
 
 const CARD_SIDE_GAP := 12
 const CARD_BOTTOM_GAP := 24
@@ -85,7 +83,7 @@ func _init() -> void:
 
 	var scores := VBoxContainer.new()
 	scores.add_theme_constant_override("separation", 2)
-	score_label = UI.label("0", 64, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	score_label = UI.label("0", 64, Palette.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	score_label.add_theme_font_override("font", UI.title_font(600))
 	scores.add_child(score_label)
 	best_label = UI.label("Best 0", 14, SUBTLE)
@@ -171,10 +169,10 @@ func finish_animation() -> void:
 func _tile(row: HBoxContainer, caption_text: String) -> Label:
 	var tile := PanelContainer.new()
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.add_theme_stylebox_override("panel", UI.box(TILE, 16, Vector2(6, 12)))
+	tile.add_theme_stylebox_override("panel", UI.box(Palette.TILE, 16, Vector2(6, 12)))
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 2)
-	var value := UI.label("0", 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	var value := UI.label("0", 24, Palette.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	value.add_theme_font_override("font", UI.title_font(600))
 	stack.add_child(value)
 	var caption := UI.label(caption_text, 12, SUBTLE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -212,8 +210,8 @@ func _home_button() -> Button:
 	]:
 		b.add_theme_color_override(state, BUTTON)
 	b.add_theme_stylebox_override("normal", UI.box(UI.CLEAR, 20))
-	b.add_theme_stylebox_override("hover", UI.box(TILE, 20))
-	b.add_theme_stylebox_override("pressed", UI.box(TILE.darkened(0.04), 20))
+	b.add_theme_stylebox_override("hover", UI.box(Palette.TILE, 20))
+	b.add_theme_stylebox_override("pressed", UI.box(Palette.TILE.darkened(0.04), 20))
 	return b
 
 

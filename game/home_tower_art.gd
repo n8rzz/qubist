@@ -48,10 +48,8 @@ const JITTER_SECONDS := 0.08
 ## A cube swells this much over its last moment before it breaks.
 const CRACK_SECONDS := 0.08
 const CRACK_SWELL := 0.09
-## How far cracking cubes darken toward CRACK_COLOR.
+## How far cracking cubes darken toward Palette.CRACK_COLOR.
 const DARKEN := 0.35
-const CRACK_COLOR := Palette.CRACK_COLOR
-const CRACK_LINE := Palette.CRACK_LINE
 const CRACKS_PER_CUBE := 2
 ## The sway and rattle of the shaking tower, in design units, and how long
 ## the shake takes to ramp up and down.
@@ -74,6 +72,8 @@ const CHIP_MIN := 0.26
 const CHIP_MAX := 0.46
 const CHIP_UNITS := 13.0
 const CHIP_POINTS := 5
+## Each chip wears one of a cube's three face colours.
+const CHIP_COLORS := [Palette.CUBE_RIGHT, Palette.CUBE_LEFT, Palette.CUBE_TOP]
 const DUST_PER_CUBE := 2
 const DUST_SECONDS := 0.7
 const DUST := Palette.DUST_COLOR
@@ -323,7 +323,7 @@ static func plan_crumble(
 						"spin": rng.randf_range(3.0, 8.0) * (1.0 if rng.randf() < 0.5 else -1.0),
 						"outline": outline,
 						"radius": size * CHIP_UNITS,
-						"color": [CUBE_RIGHT, CUBE_LEFT, CUBE_TOP][rng.randi_range(0, 2)],
+						"color": CHIP_COLORS[rng.randi_range(0, 2)],
 					}
 				)
 			)
@@ -500,11 +500,26 @@ static func _faces(at: Vector3, k: float) -> Array:
 func _draw_block(at: Vector3, k: float, alpha: float, crack: float, cracks: Array) -> void:
 	var faces := _faces(at, k)
 	var d := crack * DARKEN
-	var snow_top := SkyView.snowy_top(CUBE_TOP)
-	var snow_inset := SkyView.snowy_top_inset(CUBE_TOP_INSET)
-	_face(faces[0], snow_top.lerp(CRACK_COLOR, d), snow_inset.lerp(CRACK_COLOR, d), alpha)
-	_face(faces[1], CUBE_LEFT.lerp(CRACK_COLOR, d), CUBE_LEFT_INSET.lerp(CRACK_COLOR, d), alpha)
-	_face(faces[2], CUBE_RIGHT.lerp(CRACK_COLOR, d), CUBE_RIGHT_INSET.lerp(CRACK_COLOR, d), alpha)
+	var snow_top := SkyView.snowy_top(Palette.CUBE_TOP)
+	var snow_inset := SkyView.snowy_top_inset(Palette.CUBE_TOP_INSET)
+	_face(
+		faces[0],
+		snow_top.lerp(Palette.CRACK_COLOR, d),
+		snow_inset.lerp(Palette.CRACK_COLOR, d),
+		alpha
+	)
+	_face(
+		faces[1],
+		Palette.CUBE_LEFT.lerp(Palette.CRACK_COLOR, d),
+		Palette.CUBE_LEFT_INSET.lerp(Palette.CRACK_COLOR, d),
+		alpha
+	)
+	_face(
+		faces[2],
+		Palette.CUBE_RIGHT.lerp(Palette.CRACK_COLOR, d),
+		Palette.CUBE_RIGHT_INSET.lerp(Palette.CRACK_COLOR, d),
+		alpha
+	)
 	if crack <= 0.0:
 		return
 	for line in cracks:
@@ -515,7 +530,7 @@ func _draw_block(at: Vector3, k: float, alpha: float, crack: float, cracks: Arra
 			var top: Vector2 = (q[0] as Vector2).lerp(q[1], uv.x)
 			var bottom: Vector2 = (q[3] as Vector2).lerp(q[2], uv.x)
 			path.append(top.lerp(bottom, uv.y))
-		draw_polyline(path, Color(CRACK_LINE, crack * alpha), 0.8, true)
+		draw_polyline(path, Color(Palette.CRACK_LINE, crack * alpha), 0.8, true)
 
 
 func _draw_ghost(c: Vector3i, alpha: float) -> void:
@@ -538,6 +553,6 @@ func _draw_chip(chip: Dictionary, at: Vector3, turn: float, alpha: float) -> voi
 	var top := PackedVector2Array()
 	for p in points:
 		top.append(center + Vector2(0, -chip.radius * 0.25) + (p - center) * Vector2(0.55, 0.45))
-	draw_colored_polygon(top, Color(CUBE_TOP, 0.9 * alpha))
+	draw_colored_polygon(top, Color(Palette.CUBE_TOP, 0.9 * alpha))
 	points.append(points[0])
-	draw_polyline(points, Color(CUBE_EDGE, alpha), 0.6, true)
+	draw_polyline(points, Color(Palette.CUBE_EDGE, alpha), 0.6, true)

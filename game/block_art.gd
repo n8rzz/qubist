@@ -11,10 +11,8 @@ const Palette := preload("res://game/palette.gd")
 
 ## Cubes fill most of their 1-unit cell, leaving a thin gap between blocks.
 const CUBE_SIZE := 0.97
-## Light grey stone (#22), one material for every placed cube. Lit, it lands
-## near the designs' #ECE7DD tops and #B7AD9D / #D3CABB sides; the shader adds
-## the bevel and chipped corners.
-const BLOCK_COLOR := Palette.BLOCK_COLOR
+## The dark line along a cube's edges, under its own name because the
+## materials here take a face colour and an edge colour.
 const EDGE_COLOR := Palette.CUBE_EDGE
 
 
@@ -90,4 +88,6 @@ static func no_shadows(node: GeometryInstance3D) -> GeometryInstance3D:
 ## so no two chips are quite the same stone.
 static func stone(rng: RandomNumberGenerator, lo: float, hi: float) -> Color:
 	var shade := rng.randf_range(lo, hi)
-	return Color(BLOCK_COLOR.r * shade, BLOCK_COLOR.g * shade, BLOCK_COLOR.b * shade)
+	return Color(
+		Palette.BLOCK_COLOR.r * shade, Palette.BLOCK_COLOR.g * shade, Palette.BLOCK_COLOR.b * shade
+	)
