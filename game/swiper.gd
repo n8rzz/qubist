@@ -56,8 +56,9 @@ func chip_text(step: int) -> String:
 ## The cells of `cells` the swiper has cut away, as a set.
 func faded_cells(cells: Array, step: int) -> Dictionary:
 	var faded := {}
+	var facing := ViewMath.slice_facing(mode, step)
 	for c in cells:
-		if ViewMath.is_sliced_away(c, mode, step, grid_size, depth):
+		if ViewMath.is_sliced_away_on(c, facing, grid_size, depth):
 			faded[c] = true
 	return faded
 
@@ -69,10 +70,11 @@ func faded_cells(cells: Array, step: int) -> Dictionary:
 func shade(cells: Array, faded: Dictionary, step: int) -> Dictionary:
 	var behind := {}
 	var cap: Array = []
+	var facing := ViewMath.slice_facing(mode, step)
 	for c in cells:
 		if faded.has(c):
 			continue
-		var layer := ViewMath.layer_from_viewer(c, mode, step, grid_size)
+		var layer := ViewMath.layer_from_viewer_on(c, facing, grid_size)
 		if layer == depth:
 			cap.append(c)
 		elif depth > 0 and layer > depth:

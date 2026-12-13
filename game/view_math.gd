@@ -102,16 +102,33 @@ static func clamp_depth(mode: int, step: int, grid_size: Vector3i, depth: int) -
 	return clampi(depth, 0, slice_layer_count(mode, step, grid_size) - 1)
 
 
+## Where the viewer is, for the swiper's axis: Vector2i(axis, sign), with the
+## axis as `slice_axis()` numbers it and the sign +1 if the viewer looks down
+## that axis from its high end, -1 from its low end. In Z mode the viewer is
+## above the tower, so the sign is +1.
+##
+## Only four answers are possible per mode, and the `sin` and `cos` behind
+## them cost more than the rest of the classifying put together, so the
+## callers that walk every cube work this out once and pass it to the `_on`
+## functions below instead of working it out per cube (#370).
+static func slice_facing(mode: int, step: int) -> Vector2i:
+	var axis := slice_axis(mode, step)
+	if axis == 2:
+		return Vector2i(2, 1)
+	var toward := toward_camera(step)
+	return Vector2i(axis, 1 if (toward.x if axis == 0 else toward.y) > 0.0 else -1)
+
+
 ## 0 for the layer nearest the viewer along the swiper's axis, counting back.
 ## In Z mode the viewer is above the tower, so 0 is the top layer.
 static func layer_from_viewer(c: Vector3i, mode: int, step: int, grid_size: Vector3i) -> int:
-	var axis := slice_axis(mode, step)
-	if axis == 2:
-		return grid_size.z - 1 - c.z
-	var toward: float = toward_camera(step).x if axis == 0 else toward_camera(step).y
-	var coord: int = c.x if axis == 0 else c.y
-	var count: int = grid_size.x if axis == 0 else grid_size.y
-	return (count - 1 - coord) if toward > 0.0 else coord
+	return layer_from_viewer_on(c, slice_facing(mode, step), grid_size)
+
+
+## `layer_from_viewer()` for a facing already worked out by `slice_facing()`.
+static func layer_from_viewer_on(c: Vector3i, facing: Vector2i, grid_size: Vector3i) -> int:
+	var coord: int = c[facing.x]
+	return (grid_size[facing.x] - 1 - coord) if facing.y > 0 else coord
 
 
 ## True if the swiper, cut `depth` layers deep, hides this cell. Depth 0 shows
@@ -119,19 +136,22 @@ static func layer_from_viewer(c: Vector3i, mode: int, step: int, grid_size: Vect
 static func is_sliced_away(
 	c: Vector3i, mode: int, step: int, grid_size: Vector3i, depth: int
 ) -> bool:
-	return depth > 0 and layer_from_viewer(c, mode, step, grid_size) < depth
+	return is_sliced_away_on(c, slice_facing(mode, step), grid_size, depth)
+
+
+## `is_sliced_away()` for a facing already worked out by `slice_facing()`.
+static func is_sliced_away_on(
+	c: Vector3i, facing: Vector2i, grid_size: Vector3i, depth: int
+) -> bool:
+	return depth > 0 and layer_from_viewer_on(c, facing, grid_size) < depth
 
 
 ## Unit step along the swiper's axis, in core space, pointing toward the
 ## viewer: toward the camera for X and Y, straight up for Z.
 static func slice_toward_viewer(mode: int, step: int) -> Vector3i:
-	var axis := slice_axis(mode, step)
+	var facing := slice_facing(mode, step)
 	var d := Vector3i.ZERO
-	if axis == 2:
-		d.z = 1
-	else:
-		var toward: float = toward_camera(step).x if axis == 0 else toward_camera(step).y
-		d[axis] = 1 if toward > 0.0 else -1
+	d[facing.x] = facing.y
 	return d
 
 
@@ -139,9 +159,9 @@ static func slice_toward_viewer(mode: int, step: int) -> Vector3i:
 ## it: the boundary between the layers cut away and the first layer still
 ## shown. At depth 0 it lies on the tower's outer face nearest the viewer.
 static func slice_plane(mode: int, step: int, grid_size: Vector3i, depth: int) -> Array[Vector3i]:
-	var axis := slice_axis(mode, step)
-	var count: int = grid_size[axis]
-	var k := count - depth if slice_toward_viewer(mode, step)[axis] > 0 else depth
+	var facing := slice_facing(mode, step)
+	var axis := facing.x
+	var k := grid_size[axis] - depth if facing.y > 0 else depth
 	var u := (axis + 1) % 3
 	var v := (axis + 2) % 3
 	var out: Array[Vector3i] = []
