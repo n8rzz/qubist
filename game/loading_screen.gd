@@ -74,6 +74,10 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	art.time = elapsed
 	art.queue_redraw()
+	# The dropping cubes, the filling bar and the closing fade are all moving
+	# while this view is up, so it asks for the active frame rate the whole
+	# time: left at the idle 30 fps the drops came out stepped (#392).
+	FramePacer.mark_active()
 	FramePacer.update()
 
 	var loaded := 0.0
