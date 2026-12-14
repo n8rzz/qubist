@@ -214,6 +214,37 @@ func test_z_mode_counts_from_the_top() -> void:
 	check_eq(ViewMath.layer_from_viewer(Vector3i(4, 1, 6), ViewMath.MODE_Z, 3, SIZE), 5)
 
 
+func test_facing_works_the_cut_out_once_for_every_cube() -> void:
+	# `slice_facing()` is the hoisted form of the axis and the toward-viewer
+	# step (#370), and the `_on` calls must answer as the per-cube ones do.
+	# X mode at the start view cuts y from its high end; a quarter turn puts
+	# it on x, still from the high end, and two turns flip the end.
+	check_eq(ViewMath.slice_facing(ViewMath.MODE_X, 0), Vector2i(1, 1))
+	check_eq(ViewMath.slice_facing(ViewMath.MODE_X, 1), Vector2i(0, 1))
+	check_eq(ViewMath.slice_facing(ViewMath.MODE_X, 2), Vector2i(1, -1))
+	check_eq(ViewMath.slice_facing(ViewMath.MODE_Z, 3), Vector2i(2, 1), "Z cuts down from the top")
+	for mode in [ViewMath.MODE_X, ViewMath.MODE_Y, ViewMath.MODE_Z]:
+		for step in range(4):
+			var facing := ViewMath.slice_facing(mode, step)
+			var view := "mode %d step %d" % [mode, step]
+			check_eq(facing.x, ViewMath.slice_axis(mode, step), "%s: axis" % view)
+			check_eq(
+				ViewMath.slice_toward_viewer(mode, step)[facing.x], facing.y, "%s: sign" % view
+			)
+			for c in [Vector3i(0, 0, 0), Vector3i(5, 5, 11), Vector3i(3, 1, 7)]:
+				check_eq(
+					ViewMath.layer_from_viewer_on(c, facing, SIZE),
+					ViewMath.layer_from_viewer(c, mode, step, SIZE),
+					"%s: layer at %s" % [view, c]
+				)
+				for depth in [0, 2]:
+					check_eq(
+						ViewMath.is_sliced_away_on(c, facing, SIZE, depth),
+						ViewMath.is_sliced_away(c, mode, step, SIZE, depth),
+						"%s: %s cut at depth %d" % [view, c, depth]
+					)
+
+
 func test_ripple_starts_at_the_placed_cells() -> void:
 	var line: Array = []
 	for x in range(6):
